@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 
 const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
 const KEY = 'k'.repeat(24);
@@ -88,24 +89,29 @@ function makeWorld() {
     insertSheet: function (n) { const s = makeSheet(n); world.sheets.push(s); return s; },
   };
 
-  const props = { KEY: KEY, SPREADSHEET_ID: 'sheet-id', EMAIL_TO: 'owner@example.com' };
+  const props = { KEY: KEY, SIGNING_KEY: 's'.repeat(32), SPREADSHEET_ID: 'sheet-id', EMAIL_TO: 'owner@example.com' };
 
   const sandbox = {
     console: { error: function () {}, log: function () {} },
     SpreadsheetApp: { openById: function () { return spreadsheet; }, flush: function () { world.events.push('flush'); } },
-    PropertiesService: { getScriptProperties: function () { return { getProperty: function (k) { return props[k] === undefined ? null : props[k]; } }; } },
+    PropertiesService: { getScriptProperties: function () { return { getProperty: function (k) { return props[k] === undefined ? null : props[k]; }, setProperty: function (k, v) { props[k] = String(v); } }; } },
     ContentService: {
       MimeType: { JSON: 'JSON' },
       createTextOutput: function (text) { return { getContent: function () { return text; }, setMimeType: function () { return this; } }; },
     },
-    MailApp: { sendEmail: function (message) { world.mails.push(message); world.events.push('mail'); } },
+    MailApp: { sendEmail: function (message) { if (world.failNextMail) { world.failNextMail = false; throw new Error('mail failed'); } world.mails.push(message); world.events.push('mail'); } },
     Session: { getEffectiveUser: function () { return { getEmail: function () { return 'owner@example.com'; } }; } },
-    Utilities: { newBlob: function () { return {}; } },
+    Utilities: { newBlob: function () { return {}; }, Charset: { UTF_8: 'utf8' }, computeHmacSha256Signature: function (value, key) {
+      return Array.from(crypto.createHmac('sha256', Buffer.from(key, 'utf8')).update(value, 'utf8').digest()).map(function (b) { return b > 127 ? b - 256 : b; }); } },
     LockService: {
       getScriptLock: function () {
         return {
           waitLock: function () {
             if (world.lockHeld) throw new Error('lock already held');
+            if (world.signatureNext) {   // the first lock of a signed request protects the nonce store; the cases below watch the action's own lock
+              world.signatureNext = false; world.signatureHeld = true; world.lockHeld = true; world.signatureLocks = (world.signatureLocks || 0) + 1;
+              return;
+            }
             if (world.whileWaiting) {   // another call finishes while this one waits for the lock
               const other = world.whileWaiting;
               world.whileWaiting = null;
@@ -113,17 +119,26 @@ function makeWorld() {
             }
             world.lockHeld = true; world.lockCalls++; world.events.push('lock');
           },
-          releaseLock: function () { world.lockHeld = false; world.events.push('unlock'); },
+          releaseLock: function () { world.lockHeld = false; if (world.signatureHeld) { world.signatureHeld = false; return; } world.events.push('unlock'); },
         };
       },
     },
   };
+  world.props = props;
   const context = vm.createContext(sandbox);
   vm.runInContext(CODE, context, { filename: 'Code.gs' });
-  world.postWithKey = function (key, body) {
-    const raw = typeof body === 'string' ? body : JSON.stringify(body);
-    context.__e = { parameter: { key: key }, postData: { contents: raw } };
+  world.postRaw = function (parameter, raw) {   // exactly these query parameters and this body
+    world.signatureNext = true;
+    context.__e = { parameter: parameter, postData: { contents: raw } };
     return JSON.parse(vm.runInContext('doPost(__e).getContent()', context));
+  };
+  world.sign = function (raw, options) {        // the query parameters agent.py adds, made with the signing key
+    const o = Object.assign({ key: 's'.repeat(32), ts: Math.floor(Date.now() / 1000), nonce: crypto.randomBytes(16).toString('hex') }, options || {});
+    return { ts: String(o.ts), nonce: o.nonce, sig: crypto.createHmac('sha256', o.key).update(o.ts + '.' + o.nonce + '.' + raw, 'utf8').digest('hex') };
+  };
+  world.postWithKey = function (key, body) {    // a properly signed request that carries this access key
+    const raw = typeof body === 'string' ? body : JSON.stringify(body);
+    return world.postRaw(Object.assign({ key: key }, world.sign(raw)), raw);
   };
   world.post = function (body) { return world.postWithKey(KEY, body); };
   world.sheet = function (name) { return world.sheets.filter(function (s) { return s.name === name; })[0]; };
@@ -246,7 +261,7 @@ test('save: the check reads one column (column 3, Run ID), not the whole sheet',
   w.events.length = 0;
   w.post(savePayload({ run_id: '1002' }));
   const reads = w.events.filter(function (e) { return e.indexOf('range:Agent:') === 0; });
-  eq(reads, ['range:Agent:2,3,2,1'], 'ranges read');
+  eq(reads, ['range:Agent:1,10,1,3', 'range:Agent:2,3,2,1', 'range:Agent:2,3,2,1', 'range:Agent:3,12,1,1'], 'ranges read: the run ID column, then one Delivery cell');
 });
 
 test('save: a bad payload is still refused and takes no lock', function () {
@@ -439,13 +454,13 @@ function oldRow(runId, alert) {   // a row as an older Code.gs wrote it: 9 cells
   return ['2026-11-19T05:17:02Z', 'Agent loop', runId, alert ? 'TRUE' : 'FALSE', alert ? 'BTC' : '', alert ? 'BTC old alert' : '', 'Alert rules', 'old reasoning', ''];
 }
 
-test('save: the row has 10 cells and the review text is the last one, under the header Review', function () {
+test('save: the row has 12 cells and the review text is the tenth, under the header Review', function () {
   const w = makeWorld();
   const r = w.post(savePayload({ review: 'approved' }));
   eq(r.success, true, 'success');
-  eq(w.sheet('Agent').rows[0].length, 10, 'header cells');
+  eq(w.sheet('Agent').rows[0].length, 12, 'header cells');
   eq(w.sheet('Agent').rows[0][9], 'Review', 'last header');
-  eq(w.sheet('Agent').rows[1].length, 10, 'row cells');
+  eq(w.sheet('Agent').rows[1].length, 12, 'row cells');
   eq(w.sheet('Agent').rows[1][9], 'approved', 'review cell');
   eq(w.sheet('Agent').rows[1][5], 'BTC moved', 'message cell is where it was');
   eq(w.mails.length, 1, 'emails sent');
@@ -456,7 +471,7 @@ test('save: a payload without a review field still works and leaves the Review c
   const r = w.post(savePayload());   // the payload of an older agent.py
   eq(r.success, true, 'success');
   eq(r.row, 2, 'row number');
-  eq(w.sheet('Agent').rows[1].length, 10, 'row cells');
+  eq(w.sheet('Agent').rows[1].length, 12, 'row cells');
   eq(w.sheet('Agent').rows[1][9], '', 'review cell');
   eq(w.mails.length, 1, 'emails sent');
 });
@@ -481,10 +496,10 @@ test('save: an old 9-column Agent tab gets the Review header in column J and its
   eq(old.rows[0][9], 'Review', 'the new header cell');
   eq(JSON.stringify(old.rows.slice(1, 3)), JSON.stringify([oldRow('900', true), oldRow('901', false)]), 'the old rows');
   eq(old.rows[1].length, 9, 'an old row still has 9 cells');
-  eq(old.rows[3].length, 10, 'the new row has 10 cells');
+  eq(old.rows[3].length, 12, 'the new row has 12 cells');
   eq(old.rows[3][9], 'approved', 'the new review cell');
   const writes = w.events.filter(function (e) { return e.indexOf('range:Agent:1,') === 0; });
-  eq(writes, ['range:Agent:1,10,1,1'], 'the only header cell written is J1');
+  eq(writes, ['range:Agent:1,10,1,3', 'range:Agent:1,10,1,1', 'range:Agent:1,11,1,1', 'range:Agent:1,12,1,1'], 'J1:L1 checked first, then J1, K1 and L1 written');
   eq(before === JSON.stringify(old.rows), false, 'the sheet changed (sanity)');
 });
 
@@ -494,7 +509,7 @@ test('save: the header is patched once; the next call leaves the sheet header al
   w.post(savePayload({ run_id: '1001' }));
   w.events.length = 0;
   w.post(savePayload({ run_id: '1002' }));
-  eq(w.events.filter(function (e) { return e.indexOf('range:Agent:1,') === 0; }), [], 'header ranges touched');
+  eq(w.events.filter(function (e) { return e.indexOf('range:Agent:1,') === 0; }), ['range:Agent:1,10,1,3'], 'only the check of J1:L1 touches the header');
 });
 
 test('save: a duplicate run ID is still ignored on an old 9-column tab (the old row is found)', function () {
@@ -520,7 +535,7 @@ test('save: an Agent tab with only 9 columns in the sheet itself gets a column a
   const old = w.addSheet('Agent', [OLD_HEADERS, oldRow('900', true)], 9);
   const r = w.post(savePayload({ run_id: '1001', review: 'approved' }));
   eq(r.success, true, 'success');
-  eq(w.events.filter(function (e) { return e.indexOf('insertColumns:') === 0; }), ['insertColumns:Agent:9,1'], 'column inserted');
+  eq(w.events.filter(function (e) { return e.indexOf('insertColumns:') === 0; }), ['insertColumns:Agent:9,3'], 'column inserted');
   eq(old.rows[0][9], 'Review', 'header');
   eq(old.rows[2][9], 'approved', 'review cell');
 });
@@ -557,6 +572,268 @@ test('save: the other tabs are not changed by the Review column (append still ne
   const r = w.post(appendPayload('market_data', [marketRow('1001', 'BTC')]));
   eq(r, { success: true, added: 1, first_row: 2 }, 'reply');
   eq(w.sheet('market_data').rows[0].length, 24, 'market_data header width');
+});
+
+// ---- delivery state and alert keys (D7) ------------------------------------------------------------------------
+
+function keyed(runId, keys, extra) { return savePayload(Object.assign({ run_id: runId, alert_keys: keys }, extra || {})); }
+
+test('delivery: a sent alert row records its keys and SENT', function () {
+  const w = makeWorld();
+  const r = w.post(keyed('1', ['2026-11-20:BTC']));
+  eq(r, { success: true, row: 2, emailed: true, delivery: 'SENT' }, 'reply');
+  eq(w.sheet('Agent').rows[1].slice(10), ['2026-11-20:BTC', 'SENT'], 'keys and state');
+});
+
+test('delivery: a row without an alert is NOT_REQUIRED and holds no key', function () {
+  const w = makeWorld();
+  const r = w.post(keyed('1', ['2026-11-20:BTC'], { alert: false }));
+  eq([r.delivery, r.emailed, w.mails.length], ['NOT_REQUIRED', false, 0], 'reply');
+  eq(w.sheet('Agent').rows[1].slice(10), ['', 'NOT_REQUIRED'], 'keys and state');
+});
+
+test('delivery: another run with the same alert keys writes no row and sends no e-mail', function () {
+  const w = makeWorld();
+  w.post(keyed('1', ['2026-11-20:BTC']));
+  const r = w.post(keyed('2', ['2026-11-20:BTC']));
+  eq(r, { success: true, duplicate: true, same_alert: true, delivery: 'SENT' }, 'reply');
+  eq([w.dataRows('Agent'), w.mails.length], [1, 1], 'rows and mails');
+});
+
+test('delivery: two local runs (no run ID) at once send one alert', function () {
+  const w = makeWorld();
+  let other;
+  w.whileWaiting = function () { other = w.post(keyed('local', ['2026-11-20:BTC'])); };
+  const r = w.post(keyed('local', ['2026-11-20:BTC']));
+  eq([other.delivery, r.duplicate, w.mails.length, w.dataRows('Agent')], ['SENT', true, 1, 1], 'one alert');
+});
+
+test('delivery: an alert that holds a new coin is still sent', function () {
+  const w = makeWorld();
+  w.post(keyed('1', ['2026-11-20:BTC']));
+  const r = w.post(keyed('2', ['2026-11-20:BTC', '2026-11-20:ETH']));
+  eq([r.delivery, w.mails.length], ['SENT', 2], 'second alert');
+});
+
+test('delivery: when asking for the e-mail fails the row says UNCERTAIN and nothing retries it', function () {
+  const w = makeWorld();
+  w.failNextMail = true;
+  const r = w.post(keyed('1', ['2026-11-20:BTC']));
+  eq(r, { success: true, row: 2, emailed: false, delivery: 'UNCERTAIN' }, 'reply');
+  eq(w.sheet('Agent').rows[1][11], 'UNCERTAIN', 'state');
+  eq(w.post(keyed('1', ['2026-11-20:BTC'])), { success: true, duplicate: true, delivery: 'UNCERTAIN' }, 'same run again');
+  eq(w.post(keyed('2', ['2026-11-20:BTC'])).delivery, 'UNCERTAIN', 'another run');
+  eq([w.mails.length, w.dataRows('Agent')], [0, 1], 'nothing sent, one row');
+});
+
+test('delivery: a row left PENDING by a stopped run is reported as PENDING and not sent again', function () {
+  const w = makeWorld();
+  w.post(keyed('1', ['2026-11-20:BTC']));
+  w.sheet('Agent').rows[1][11] = 'PENDING';
+  eq(w.post(keyed('1', ['2026-11-20:BTC'])).delivery, 'PENDING', 'same run');
+  eq(w.post(keyed('2', ['2026-11-20:BTC'])).delivery, 'PENDING', 'another run');
+  eq(w.mails.length, 1, 'mails');
+});
+
+test('delivery: a failed row write sends no e-mail and a retry of the run writes once', function () {
+  const w = makeWorld();
+  w.post(keyed('0', ['2026-11-19:XRP']));
+  w.failNextSetValues = true;
+  eq(w.post(keyed('1', ['2026-11-20:BTC'])), { success: false, error: 'INTERNAL_ERROR' }, 'reply');
+  eq(w.mails.length, 1, 'no mail for the failed write');
+  eq(w.post(keyed('1', ['2026-11-20:BTC'])).delivery, 'SENT', 'retry');
+});
+
+test('delivery: history with detail returns the review text and the delivery state', function () {
+  const w = makeWorld();
+  w.post(keyed('1', ['2026-11-20:BTC'], { review: 'approved' }));
+  const d = w.post({ action: 'history', limit: 5, detail: true }).decisions[0];
+  eq([d.review, d.delivery], ['approved', 'SENT'], 'detail');
+  eq(Object.keys(w.post({ action: 'history', limit: 5 }).decisions[0]).sort(), ['alert', 'coins', 'message', 'sources', 'time'], 'the agent memory is unchanged');
+});
+
+// ---- signed requests (forged and replayed POSTs) ----------------------------------------------------------------
+
+const DENIED = { success: false, error: 'UNAUTHORIZED' };
+const NOT_CONFIGURED = { success: false, error: 'SIGNING_NOT_CONFIGURED' };
+function everyAction() {
+  return [savePayload(), { action: 'history', limit: 5 }, { action: 'report', subject: 's', summary_html: 'x', html: 'y' },
+    { action: 'append', tab: 'market_data', rows: [marketRow('1001', 'BTC')] }];
+}
+function untouched(w) { eq([w.mails.length, w.sheets.length], [0, 0], 'nothing sent, read or written'); }
+function send(w, params, raw) { return w.postRaw(Object.assign({ key: KEY }, params), raw); }
+
+test('signing: a correctly signed save, history and report are accepted', function () {
+  const w = makeWorld();
+  eq(w.post(savePayload()).delivery, 'SENT', 'save');
+  eq(w.post({ action: 'history', limit: 5 }).decisions.length, 1, 'history');
+  eq(w.post({ action: 'report', subject: 's', summary_html: 'x', html: 'y' }).success, true, 'report');
+});
+
+test('signing: an unsigned request is refused for every action, with the right access key', function () {
+  const w = makeWorld();
+  everyAction().forEach(function (body) { eq(send(w, {}, JSON.stringify(body)), DENIED, body.action); });
+  untouched(w);
+});
+
+test('signing: without a signing key in the properties every action is refused, signed or not', function () {
+  [undefined, '', '   ', 'x'.repeat(15)].forEach(function (value) {
+    const w = makeWorld();
+    w.props.SIGNING_KEY = value;
+    everyAction().forEach(function (body) {
+      const raw = JSON.stringify(body);
+      eq(send(w, {}, raw), NOT_CONFIGURED, 'unsigned ' + body.action);
+      eq(send(w, w.sign(raw, { key: value || 'k' }), raw), NOT_CONFIGURED, 'signed ' + body.action);
+    });
+    untouched(w);
+  });
+});
+
+test('signing: the access key is checked first, so a stranger learns nothing about the configuration', function () {
+  const w = makeWorld();
+  w.props.SIGNING_KEY = '';
+  eq(w.postRaw({ key: 'wrong' }, JSON.stringify(savePayload())), DENIED, 'reply');
+});
+
+test('signing: a wrong signing key, a changed body, a stale or future time and bad parameters are refused', function () {
+  const w = makeWorld();
+  const raw = JSON.stringify(savePayload());
+  const now = Math.floor(Date.now() / 1000);
+  const good = w.sign(raw);
+  [[w.sign(raw, { key: 'x'.repeat(32) }), raw, 'wrong key'], [good, raw.replace('BTC moved', 'BUY NOW'), 'changed body'],
+    [w.sign(raw, { ts: now - 601 }), raw, 'stale'], [w.sign(raw, { ts: now + 700 }), raw, 'future'],
+    [w.sign(raw, { nonce: 'abc' }), raw, 'short nonce'], [{ ts: good.ts, nonce: good.nonce }, raw, 'no signature']]
+    .forEach(function (c) { eq(send(w, c[0], c[1]), DENIED, c[2]); });
+  untouched(w);
+});
+
+test('signing: a request is accepted once, also after many others', function () {
+  const w = makeWorld();
+  const raw = JSON.stringify({ action: 'history', limit: 5 });
+  const once = w.sign(raw);
+  eq(send(w, once, raw).success, true, 'first use');
+  eq(send(w, once, raw), DENIED, 'replay');
+  for (let i = 0; i < 40; i++) w.post({ action: 'history', limit: 1 });
+  eq(send(w, once, raw), DENIED, 'replay later');
+});
+
+test('signing: every signed request stores its nonce under the script lock', function () {
+  const w = makeWorld();
+  w.post({ action: 'history', limit: 1 });
+  w.post({ action: 'history', limit: 1 });
+  eq([w.signatureLocks, JSON.parse(w.props.USED_NONCES).length, w.lockHeld], [2, 2, false], 'locks, nonces, released');
+});
+
+test('signing: a full nonce store refuses new requests and forgets nothing early', function () {
+  const w = makeWorld();
+  const raw = JSON.stringify({ action: 'history', limit: 1 });
+  const first = w.sign(raw);
+  send(w, first, raw);
+  for (let i = 1; i < 150; i++) w.post({ action: 'history', limit: 1 });
+  eq(w.post({ action: 'history', limit: 1 }), { success: false, error: 'REPLAY_STORE_FULL' }, 'full');
+  eq(send(w, first, raw), DENIED, 'the oldest is still remembered');
+  eq(w.props.USED_NONCES.length < 9000, true, 'fits in a script property');
+});
+
+test('signing: nonces too old to be accepted are removed from the store', function () {
+  const w = makeWorld();
+  const now = Math.floor(Date.now() / 1000);
+  const expired = 'a'.repeat(32), recent = 'b'.repeat(32);
+  const raw = JSON.stringify({ action: 'history', limit: 1 });
+  // Each new nonce is fixed and begins like a stored one: only the whole nonce tells them apart.
+  [expired.slice(0, 31) + '1', recent.slice(0, 31) + '1'].forEach(function (added) {
+    w.props.USED_NONCES = JSON.stringify([[expired, now - 700], [recent, now - 10]]);
+    eq(send(w, w.sign(raw, { nonce: added, ts: now }), raw).success, true, 'a request with a new nonce is accepted');
+    eq(JSON.parse(w.props.USED_NONCES), [[recent, now - 10], [added, now]], 'only the expired nonce is removed, the new one is kept');
+  });
+});
+
+test('signing: the size limit still applies to a signed request', function () {
+  eq(makeWorld().post(savePayload({ reasoning: 'x'.repeat(25000) })), { success: false, error: 'INVALID_REQUEST' }, 'reply');
+});
+
+// ---- older rows, foreign columns, the brief --------------------------------------------------------------------
+
+test('older rows: an alert sent by an older version is not e-mailed again by a new run', function () {
+  const w = makeWorld();
+  w.addSheet('Agent', [OLD_HEADERS, ['2026-11-21T05:17:00Z', 'agent', '900', 'TRUE', 'BTC', 'm', 's', 'r', '']]);
+  const r = w.post(keyed('901', ['2026-11-20:BTC']));
+  eq(r, { success: true, duplicate: true, same_alert: true, delivery: 'SENT' }, 'reply');
+  eq(w.mails.length, 0, 'mails');
+  eq(w.post(keyed('902', ['2026-11-21:BTC'])).delivery, 'SENT', 'the next data day is a new alert');
+});
+
+const NINE = OLD_HEADERS;
+function conflicted(headers, rows) {
+  const w = makeWorld();
+  const tab = w.addSheet('Agent', [headers].concat(rows));
+  const before = JSON.stringify(tab.rows);
+  const saved = w.post(keyed('1', ['2026-11-20:BTC']));
+  const history = w.post({ action: 'history', limit: 5, detail: true });
+  return { w: w, tab: tab, before: before, saved: saved, history: history };
+}
+
+test('schema: anything else in column J, K or L stops the save before any cell is written', function () {
+  const old = ['2026-11-19T05:17:00Z', 'agent', '900', 'FALSE', '', '', 's', 'r', ''];
+  [[NINE.concat(['My notes']), [old], 'a foreign header in J'],
+    [NINE.concat(['Review', 'Mine']), [old], 'a foreign header in K'],
+    [NINE.concat(['Review', 'Alert keys', 'Mine']), [old], 'a foreign header in L'],
+    [NINE, [old.concat(['', 'note'])], 'data under an empty K header'],
+    [NINE, [old.concat(['', '', 'note'])], 'data under an empty L header'],
+    [NINE, [old.concat(['note'])], 'data under an empty J header'],
+    [NINE.concat(['Review', '', 'Delivery']), [old.concat(['approved', 7])], 'a number under an empty K header']
+  ].forEach(function (c) {
+    const r = conflicted(c[0], c[1]);
+    eq(r.saved, { success: false, error: 'SCHEMA_CONFLICT' }, c[2]);
+    eq([JSON.stringify(r.tab.rows) === r.before, r.w.mails.length], [true, 0], c[2] + ': not one cell changed');
+    eq([r.history.success, r.history.decisions[0].review, r.history.decisions[0].delivery], [true, '', ''], c[2] + ': foreign cells not returned');
+  });
+});
+
+test('schema: history of a tab with fewer columns than the script has still reads, writing nothing foreign', function () {
+  const w = makeWorld();
+  const tab = w.addSheet('Agent', [NINE.concat(['Review', 'Mine']), ['t', 'agent', '900', 'TRUE', 'BTC', 'm', 's', 'r', '', 'approved', 'x']], 11);
+  const r = w.post({ action: 'history', limit: 5, detail: true });
+  eq([r.success, r.decisions[0].coins, tab.rows[0].length], [true, ['BTC'], 11], 'read only');
+});
+
+test('schema: old 9 and 10 column tabs gain only the missing headers and keep every old row', function () {
+  [[NINE, ''], [NINE.concat(['Review']), 'approved']].forEach(function (c) {
+    const w = makeWorld();
+    const row = ['2026-11-19T05:17:00Z', 'agent', '900', 'FALSE', '', '', 's', 'r', ''].concat(c[1] ? [c[1]] : []);
+    const tab = w.addSheet('Agent', [c[0], row]);
+    const before = JSON.stringify(tab.rows[1]);
+    eq(w.post(keyed('1', ['2026-11-20:BTC'])).delivery, 'SENT', 'saved');
+    eq(tab.rows[0].slice(9), ['Review', 'Alert keys', 'Delivery'], 'headers');
+    eq(JSON.stringify(tab.rows[1]), before, 'the old row is unchanged');
+  });
+});
+
+function brief(key) { const b = { action: 'report', subject: 's', summary_html: '<p>x</p>', html: '<p>y</p>' }; if (key) b.report_key = key; return b; }
+
+test('brief: the same report key is e-mailed once, also on a workflow re-run', function () {
+  const w = makeWorld();
+  eq(w.post(brief('77:decided')), { success: true, emailed: true, delivery: 'SENT' }, 'first');
+  eq(w.post(brief('77:decided')), { success: true, duplicate: true, delivery: 'SENT' }, 'second');
+  eq(w.post(brief('78:decided')).delivery, 'SENT', 'another run');
+  eq(w.mails.length, 2, 'mails');
+});
+
+test('brief: a failed e-mail request is UNCERTAIN and is not retried', function () {
+  const w = makeWorld();
+  w.failNextMail = true;
+  eq(w.post(brief('77:decided')), { success: true, emailed: false, delivery: 'UNCERTAIN' }, 'first');
+  eq(w.post(brief('77:decided')), { success: true, duplicate: true, delivery: 'UNCERTAIN' }, 'second');
+  eq(w.mails.length, 0, 'mails');
+});
+
+test('brief: without a report key it is sent each time, and only the latest keys are kept', function () {
+  const w = makeWorld();
+  w.post(brief());
+  w.post(brief());
+  eq(w.mails.length, 2, 'no key');
+  for (let i = 0; i < 70; i++) w.post(brief(i + ':decided'));
+  eq(JSON.parse(w.props.REPORT_STATES).length, 60, 'remembered keys');
 });
 
 // ---- run ------------------------------------------------------------------------------------------------------

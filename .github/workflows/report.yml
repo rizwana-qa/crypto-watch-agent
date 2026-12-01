@@ -47,6 +47,8 @@ jobs:
       - name: Build the brief and email it
         env:
           SHEET_URL: ${{ secrets.SHEET_URL }}
+          SHEET_SIGNING_KEY: ${{ secrets.SHEET_SIGNING_KEY }}   # signs the requests; required by the current Code.gs (SIGNING_KEY)
+          DAILY_RUN_ID: ${{ github.event.workflow_run.id }}    # the daily run this brief reports; empty when started by hand
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}   # optional and free (Demo key)
           # Optional repository variables (Settings > Secrets and variables > Actions > Variables). When one is set to an https address,
           # the email shows a button for it. When it is empty, the email says plainly what to open instead of showing a link that cannot work.

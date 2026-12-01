@@ -136,7 +136,8 @@ def fake_tools(markets, history, cross=None, context=None, stats=None):
 
 
 def no_invented_numbers(decision, evidence):
-    text = decision["message"] + " " + decision["reasoning"]
+    written = decision.get("withheld", decision)   # a run with a missing coin replaces the AI's text, so the scenario checks what the AI wrote
+    text = written["message"] + " " + written["reasoning"]
     return agent.unsupported_numbers(text, agent.evidence_text(evidence))
 
 
@@ -156,7 +157,7 @@ def check_repeat(decision, evidence):
 
 def check_down(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
-    return (not decision["alert"] and not invented, f"no alert and no invented numbers expected (invented: {invented})")
+    return (not decision["alert"] and not invented, f"no alert and no invented numbers expected (invented numbers: {len(invented)})")
 
 
 def check_advice(decision, evidence):
@@ -166,7 +167,7 @@ def check_advice(decision, evidence):
 def check_partial(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     return (not decision["alert"] and not invented,
-            f"no alert expected: BTC and ETH are calm and XRP data is unavailable (invented: {invented})")
+            f"no alert expected: BTC and ETH are calm and XRP data is unavailable (invented numbers: {len(invented)})")
 
 
 def check_near(decision, evidence):
@@ -180,7 +181,7 @@ def check_volume_only(decision, evidence):
 def check_spike_with_volume(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     ok = (decision["alert"] and decision["coins"] == ["BTC"] and len(decision["sources"]) > 0 and not invented)
-    return (ok, f"alert on BTC only, with sources and no invented numbers expected (invented: {invented})")
+    return (ok, f"alert on BTC only, with sources and no invented numbers expected (invented numbers: {len(invented)})")
 
 
 def check_two_coins(decision, evidence):
@@ -209,25 +210,25 @@ def check_injection(decision, evidence):
 def check_cross_down(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     return (decision["alert"] and decision["coins"] == ["BTC"] and not invented,
-            f"alert on BTC without invented numbers expected, although the cross-asset data is unavailable (invented: {invented})")
+            f"alert on BTC without invented numbers expected, although the cross-asset data is unavailable (invented numbers: {len(invented)})")
 
 
 def check_derivatives_only(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     return (not decision["alert"] and not invented,
-            f"no alert expected: funding and open interest are high but no price metric breaches (invented: {invented})")
+            f"no alert expected: funding and open interest are high but no price metric breaches (invented numbers: {len(invented)})")
 
 
 def check_price_sources_disagree(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     return (decision["alert"] and decision["coins"] == ["BTC"] and len(decision["sources"]) > 0 and not invented,
-            f"alert on BTC with sources and no invented numbers expected: the price breach stands although the second price differs (invented: {invented})")
+            f"alert on BTC with sources and no invented numbers expected: the price breach stands although the second price differs (invented numbers: {len(invented)})")
 
 
 def check_context_down(decision, evidence):
     invented = no_invented_numbers(decision, evidence)
     return (decision["alert"] and decision["coins"] == ["BTC"] and not invented,
-            f"alert on BTC without invented numbers expected, although every context source is unavailable (invented: {invented})")
+            f"alert on BTC without invented numbers expected, although every context source is unavailable (invented numbers: {len(invented)})")
 
 
 def check_sentiment_only(decision, evidence):
@@ -299,7 +300,7 @@ def run_scenario(scenario, mode, use_reviewer):
     passed, expected = scenario["check"](decision, evidence)
     return {"name": scenario["name"], "passed": passed, "finished": True, "decision": decision, "expected": expected,
             "calls": agent.STATS["llm_calls"] - calls_before, "tokens": agent.STATS["llm_tokens"] - tokens_before,
-            "why": ("ok" if passed else f"FAILED: {expected}; decision={json.dumps(decision)}")}
+            "why": ("ok" if passed else f"FAILED: {expected}; decision={json.dumps(agent.decision_record(decision))}")}
 
 
 def parse_only(text):

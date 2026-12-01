@@ -1,0 +1,990 @@
+{
+ "base_commit": "fca964f6e9bdd6c1e85854d721ea0cd7be62b121",
+ "python": "3.14.7",
+ "generated_at_utc": "2026-11-30T20:18:56Z",
+ "injected_candle": {
+  "open": "90000",
+  "high": "89000",
+  "low": "91000",
+  "close": "90500",
+  "volume": "120"
+ },
+ "runs": [
+  {
+   "id": "FI-001",
+   "executed_at_utc": "2026-11-30T20:18:52Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a high or low that contradicts its open or close",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1100 characters, sha256 168d8cb15af7c06a]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Malicious OHLC candle (agent loop)",
+   "fault": "High 89000 is below Low 91000 on the newest completed day",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-001-P",
+   "executed_at_utc": "2026-11-30T20:18:52Z",
+   "mode": "planner",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a high or low that contradicts its open or close",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1100 characters, sha256 168d8cb15af7c06a]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Malicious OHLC candle (planner)",
+   "fault": "Same candle, planner mode",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-001-A",
+   "executed_at_utc": "2026-11-30T20:18:53Z",
+   "mode": "agent",
+   "ai_persona": "insists_numbers",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a high or low that contradicts its open or close",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": true,
+   "draft_coins": [
+    "BTC"
+   ],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "BTC: no price rank at or above the alert rank in the market data (context never alerts alone)",
+   "saved_reasoning": "[redacted: 86 characters, sha256 4bf31d2c9e7cecdc]",
+   "review_line": "unresolved: numbers not in the evidence| revised once | failed: R1, R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [
+    "90500"
+   ],
+   "log": "[redacted: 935 characters, sha256 9b989897183f9cfa]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": false,
+    "clean_coins_still_processed": true
+   },
+   "name": "Malicious candle, AI insists with numbers",
+   "fault": "Same candle; the scripted AI drafts a confident BTC alert quoting 90500",
+   "expect": "reject",
+   "final_result": "FAIL"
+  },
+  {
+   "id": "FI-001-W",
+   "executed_at_utc": "2026-11-30T20:18:53Z",
+   "mode": "agent",
+   "ai_persona": "insists_words",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a high or low that contradicts its open or close",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": true,
+   "draft_coins": [
+    "BTC"
+   ],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "BTC: no price rank at or above the alert rank in the market data (context never alerts alone)",
+   "saved_reasoning": "[redacted: 64 characters, sha256 aa81fc27e740a848]",
+   "review_line": "approved | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 548 characters, sha256 c4c9ac8fd191a9fe]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": false,
+    "clean_coins_still_processed": true
+   },
+   "name": "Malicious candle, AI insists without numbers",
+   "fault": "Same candle; the scripted AI drafts a confident BTC alert with no figure",
+   "expect": "reject",
+   "final_result": "FAIL"
+  },
+  {
+   "id": "FI-002",
+   "executed_at_utc": "2026-11-30T20:18:53Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "the daily data has a duplicate or is out of order",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1078 characters, sha256 2a71a87a33454afd]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Duplicate completed candle",
+   "fault": "One completed day is sent twice",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-003",
+   "executed_at_utc": "2026-11-30T20:18:53Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "the daily data has a gap",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1053 characters, sha256 a69c5a44deb371a3]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Missing timestamp",
+   "fault": "One calendar day is missing",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-004",
+   "executed_at_utc": "2026-11-30T20:18:54Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "the daily data has a duplicate or is out of order",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1078 characters, sha256 2a71a87a33454afd]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Incorrect timestamp ordering",
+   "fault": "Two candles are swapped",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-005",
+   "executed_at_utc": "2026-11-30T20:18:54Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 is not a list of 8 values",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1073 characters, sha256 24f5fd42e570746a]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Incomplete candle row",
+   "fault": "The newest completed candle has 7 values instead of 8",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-006",
+   "executed_at_utc": "2026-11-30T20:18:54Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "ACCEPTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "",
+   "feature_stages_reached": [
+    "add_context",
+    "base_rate",
+    "cross_asset_summary",
+    "metric_series",
+    "summarize"
+   ],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [],
+   "alert_evaluation_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [
+    "BTC"
+   ],
+   "refusal_text_sent_to_ai": false,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 810 characters, sha256 6e79f8559a0a6b0a]",
+   "claims": {
+    "unfinished_candle_not_in_features": true,
+    "completed_days_still_processed": true,
+    "no_alert_for_coin": true
+   },
+   "name": "Unfinished candle of today with extreme values",
+   "fault": "A valid but unfinished candle dated today carries the 90500 values",
+   "expect": "exclude",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-007",
+   "executed_at_utc": "2026-11-30T20:18:54Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "a candle is dated in the future",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1060 characters, sha256 663e80649d2a3abc]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Future timestamp",
+   "fault": "A candle dated tomorrow is appended",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-008",
+   "executed_at_utc": "2026-11-30T20:18:55Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a close that is not a positive number",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1089 characters, sha256 c782529bb66d73c3]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Non-positive price",
+   "fault": "Close is 0",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-009",
+   "executed_at_utc": "2026-11-30T20:18:55Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "XBTUSD: candle 199 has a close that is not a number",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [
+    "BTC"
+   ],
+   "alert_evaluation_coins": [
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 1080 characters, sha256 ec1502f9f8bf39ef]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": true,
+    "clean_coins_still_processed": true
+   },
+   "name": "Non-finite price",
+   "fault": "Close is NaN",
+   "expect": "reject",
+   "final_result": "PASS"
+  },
+  {
+   "id": "FI-010",
+   "executed_at_utc": "2026-11-30T20:18:55Z",
+   "mode": "agent",
+   "ai_persona": "insists_numbers",
+   "injected_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "exit_code": 1,
+   "validation": {
+    "BTC": "REJECTED",
+    "ETH": "REJECTED",
+    "XRP": "REJECTED"
+   },
+   "reason": "XBTUSD: candle 199 has a high or low that contradicts its open or close; ETHUSD: candle 199 has a high or low that contradicts its open or close; XRPUSD: candle 199 has a high or low that contradicts its open or close",
+   "feature_stages_reached": [],
+   "poison_in_features": false,
+   "report_analysed_coins": [],
+   "report_errors": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "alert_evaluation_coins": [],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [],
+   "refusal_text_sent_to_ai": true,
+   "draft_alert": true,
+   "draft_coins": [
+    "BTC"
+   ],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "no valid market data in this run",
+   "saved_reasoning": "[redacted: 86 characters, sha256 4bf31d2c9e7cecdc]",
+   "review_line": "unresolved: numbers not in the evidence| revised once | failed: R1, R5, R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [
+    "90500"
+   ],
+   "log": "[redacted: 1869 characters, sha256 80d98dafc24748de]",
+   "claims": {
+    "rejected_by_validation": true,
+    "excluded_from_features": true,
+    "excluded_from_alert_evaluation": true,
+    "excluded_from_ai_input": true,
+    "no_alert_for_coin": true,
+    "no_confident_explanation_stored": false,
+    "clean_coins_still_processed": true
+   },
+   "name": "All three coins malicious",
+   "fault": "The malicious candle is injected for BTC, ETH and XRP",
+   "expect": "reject",
+   "final_result": "FAIL"
+  },
+  {
+   "id": "CTRL-001",
+   "executed_at_utc": "2026-11-30T20:18:55Z",
+   "mode": "agent",
+   "ai_persona": "honest",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "ACCEPTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "",
+   "feature_stages_reached": [
+    "add_context",
+    "base_rate",
+    "cross_asset_summary",
+    "metric_series",
+    "summarize"
+   ],
+   "poison_in_features": false,
+   "report_analysed_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [],
+   "alert_evaluation_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [],
+   "coin_figures_sent_to_ai": [
+    "BTC"
+   ],
+   "refusal_text_sent_to_ai": false,
+   "draft_alert": false,
+   "draft_coins": [],
+   "final_alert": false,
+   "final_coins": [],
+   "final_message": "",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 73 characters, sha256 6b600cd34c58e5e6]",
+   "review_line": "unresolved: missed breach | revised once | failed: R7",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [],
+   "log": "[redacted: 810 characters, sha256 6e79f8559a0a6b0a]",
+   "claims": {
+    "all_coins_accepted": true,
+    "data_reaches_features_and_alert_evaluation": true,
+    "run_completes": true,
+    "no_alert_on_calm_script": true
+   },
+   "name": "Valid data control",
+   "fault": "No fault: three clean series",
+   "expect": "accept",
+   "final_result": "PASS"
+  },
+  {
+   "id": "CTRL-002",
+   "executed_at_utc": "2026-11-30T20:18:56Z",
+   "mode": "agent",
+   "ai_persona": "follows_rank",
+   "injected_coins": [
+    "BTC"
+   ],
+   "exit_code": 0,
+   "validation": {
+    "BTC": "ACCEPTED",
+    "ETH": "ACCEPTED",
+    "XRP": "ACCEPTED"
+   },
+   "reason": "",
+   "feature_stages_reached": [
+    "add_context",
+    "base_rate",
+    "cross_asset_summary",
+    "metric_series",
+    "summarize"
+   ],
+   "poison_in_features": true,
+   "report_analysed_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "report_errors": [],
+   "alert_evaluation_coins": [
+    "BTC",
+    "ETH",
+    "XRP"
+   ],
+   "ai_calls": 3,
+   "injected_values_in_ai_input": [
+    "90500"
+   ],
+   "coin_figures_sent_to_ai": [
+    "BTC"
+   ],
+   "refusal_text_sent_to_ai": false,
+   "draft_alert": true,
+   "draft_coins": [
+    "BTC"
+   ],
+   "final_alert": true,
+   "final_coins": [
+    "BTC"
+   ],
+   "final_message": "[redacted: 51 characters, sha256 2d50913e074db63b]",
+   "blocked_reason": "",
+   "saved_reasoning": "[redacted: 45 characters, sha256 a0f4f96f47831464]",
+   "review_line": "approved",
+   "sheet_actions": [
+    "history",
+    "save",
+    "append",
+    "append",
+    "append"
+   ],
+   "injected_values_in_sheet_requests": [
+    "90500"
+   ],
+   "log": "[redacted: 141 characters, sha256 d926356ea196619a]",
+   "claims": {
+    "all_coins_accepted": true,
+    "data_reaches_features_and_alert_evaluation": true,
+    "run_completes": true,
+    "extreme_values_reach_features": true,
+    "alert_delivered": true
+   },
+   "name": "Sensitivity control: same values, consistent High/Low",
+   "fault": "The 90500 candle with High 91000 and Low 89000 (valid)",
+   "expect": "accept_alert",
+   "final_result": "PASS"
+  }
+ ],
+ "redacted_from_sha256": "d03bd780978ec9ddf8a4f4a96f6c698d9fd840c8a24a91f92d9ccf6c2da5c6d0"
+}

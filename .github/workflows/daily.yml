@@ -43,6 +43,7 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SHEET_URL: ${{ secrets.SHEET_URL }}
+          SHEET_SIGNING_KEY: ${{ secrets.SHEET_SIGNING_KEY }}   # signs the requests; required by the current Code.gs (SIGNING_KEY)
           # Optional and free (CoinGecko Demo key). When the secret does not exist this is empty and the CoinGecko fields say "not configured".
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           # Optional repository variable: another Groq model for the AI review call only. When it is not set, the review uses the main model.

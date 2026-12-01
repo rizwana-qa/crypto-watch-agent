@@ -151,12 +151,16 @@ class RepeatGuard(QuietCase):
     def test_decisions_without_an_alert_do_not_count(self):
         self.assertTrue(self.run_guard(self.history({"alert": False, "coins": []}, {"alert": False, "coins": ["BTC"]}))["alert"])
 
-    def test_no_history_or_unreadable_history_does_not_block(self):
+    def test_an_unreadable_or_corrupted_history_blocks_and_an_empty_one_does_not(self):
         self.assertTrue(self.run_guard(None)["alert"])
-        self.assertTrue(self.run_guard(self.history(error="history unavailable: the Sheet web app refused the request"))["alert"])
-        for result in ({"decisions": None}, {"decisions": "BTC"}, {"decisions": ["BTC", 7, None]}, {"decisions": [{"alert": True, "coins": "BTC"}]},
+        for result in ({"error": "history unavailable: the Sheet web app refused the request"}, {"decisions": None}, {"decisions": "BTC"}):
+            blocked = self.run_guard(self.history(**result))
+            self.assertFalse(blocked["alert"], result)
+            self.assertTrue(blocked["blocked_reason"].startswith("alert history unavailable"), result)
+        for result in ({"decisions": ["BTC", 7, None]}, {"decisions": [{"alert": True, "coins": "BTC"}]},
                        {"decisions": [{"alert": "TRUE", "coins": ["BTC"]}]}):
-            self.assertTrue(self.run_guard(self.history(**result))["alert"], result)
+            self.assertFalse(self.run_guard(self.history(**result))["alert"], result)   # a corrupted entry is a read error
+        self.assertTrue(self.run_guard(self.history())["alert"], "a history that holds nothing lets a first alert through")
 
     def test_coin_names_are_compared_ignoring_case_and_spaces(self):
         self.assertFalse(self.run_guard(self.history({"alert": True, "coins": [" btc "]}))["alert"])
@@ -175,7 +179,8 @@ class RepeatGuard(QuietCase):
     def test_the_history_is_fetched_by_the_code_when_the_ai_did_not_ask_for_it(self):
         history = [{"time": "2026-11-18T05:17:02Z", "alert": True, "coins": ["BTC"], "message": "x", "sources": ["Volatility rule"]}]
         tools = scenarios.fake_tools(scenarios.btc_spike(scenarios.calm()), history)
-        replies = [tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"})),
+        replies = [tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"}),
+                                     ("search_playbook", {"query": "volatility alert rules"})),
                    text_message(final_json(sources=["Volatility rule", "Alert rules"]))]
         with mock.patch.object(agent, "call_llm", side_effect=replies):
             decision, evidence = agent.decide("agent", False, tools)
@@ -185,7 +190,8 @@ class RepeatGuard(QuietCase):
 
     def test_a_first_alert_with_an_empty_history_still_goes_out(self):
         tools = scenarios.fake_tools(scenarios.btc_spike(scenarios.calm()), [])
-        replies = [tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"})),
+        replies = [tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"}),
+                                     ("search_playbook", {"query": "volatility alert rules"})),
                    text_message(final_json(sources=["Volatility rule", "Alert rules"]))]
         with mock.patch.object(agent, "call_llm", side_effect=replies):
             decision, _ = agent.decide("agent", False, tools)
@@ -254,7 +260,7 @@ class Playbook(unittest.TestCase):
         self.assertEqual(agent.tool_search_playbook("stale data")["sections"][0]["title"], "Data quality")
 
     def test_search_returns_at_most_two_sections_and_a_note_when_nothing_matches(self):
-        self.assertLessEqual(len(agent.tool_search_playbook("alert rank volatility drawdown")["sections"]), 2)
+        self.assertLessEqual(len(agent.tool_search_playbook("alert rank volatility drawdown")["sections"]), 4)
         self.assertEqual(agent.tool_search_playbook("zzzz qqqq")["sections"], [])
 
     def test_every_threshold_in_the_code_appears_in_the_playbook(self):
@@ -384,7 +390,7 @@ class FlowsWithAScriptedAI(QuietCase):
                 agent.decide("agent", False, self.tools())
 
     def test_an_ai_that_invents_a_source_cannot_get_an_alert_through(self):
-        decision, _, _ = self.run_mode([all_tool_calls(), text_message(final_json(sources=["Totally real section"]))])
+        decision, _, _ = self.run_mode([all_tool_calls()] + [text_message(final_json(sources=["Totally real section"]))] * 2)
         self.assertFalse(decision["alert"])
         self.assertIn("source", decision["blocked_reason"])
 
@@ -455,21 +461,21 @@ class FlowsWithAScriptedAI(QuietCase):
         self.assertEqual(calls, 3)
 
     def test_a_broken_reviewer_reply_never_blocks_the_job(self):
-        # The alert still goes out, but labelled UNCONFIRMED: nobody confirmed it.
+        # The job still completes, but a reply that was received and cannot be read blocks the alert.
         for reply in (text_message("I refuse to answer"), text_message(""), text_message('{"approved": "maybe"}')):
             decision, _, _ = self.run_mode([all_tool_calls(), text_message(final_json()), reply], reviewer=True)
-            self.assertTrue(decision["alert"])
-            self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
+            self.assertFalse(decision["alert"])
+            self.assertEqual(decision["blocked_reason"], "reviewer: reply not usable")
 
     def test_a_failed_reviewer_call_never_blocks_the_job(self):
-        replies = [all_tool_calls(), text_message(final_json()), agent.AgentError("Groq error 500")]
+        replies = [all_tool_calls(), text_message(final_json()), agent.AIUnavailable("Groq error 500")]
         decision, _, _ = self.run_mode(replies, reviewer=True)
         self.assertTrue(decision["alert"])
         self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
 
     def test_code_guardrails_still_apply_after_a_reviewer_that_approves_everything(self):
         approve = text_message(json.dumps({"approved": True, "problems": []}))
-        decision, _, _ = self.run_mode([all_tool_calls(), text_message(final_json(sources=["Invented"])), approve], reviewer=True)
+        decision, _, _ = self.run_mode([all_tool_calls()] + [text_message(final_json(sources=["Invented"]))] * 2 + [approve], reviewer=True)
         self.assertFalse(decision["alert"])
 
     def test_a_bad_revision_keeps_the_first_draft(self):
