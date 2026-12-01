@@ -48,7 +48,8 @@ def draft(**changes):
     return base
 
 
-MARKETS_ONLY = [("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"})]
+MARKETS_ONLY = [("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}), ("get_market_summary", {"coin": "XRP"}),
+                ("search_playbook", {"query": "alert rules volatility trend drawdown"})]
 ALL_TOOLS = MARKETS_ONLY + [("get_cross_asset_summary", {}), ("get_market_context", {}), ("get_alert_history_stats", {}),
                             ("get_recent_decisions", {}), ("search_playbook", {"query": "alert rules volatility trend drawdown"})]
 
@@ -117,7 +118,8 @@ class AuditCaseL4(QuietCase):
         self.assertFalse(decision["alert"])
         self.assertIn(REASON, decision["blocked_reason"])
         for number in ("9.87", "99.9"):   # 700 is in the evidence (the fake alert history stats)
-            self.assertIn(number, decision["blocked_reason"])
+            self.assertIn(number, decision["withheld"]["blocked_reason"])
+            self.assertNotIn(number, decision["blocked_reason"], "the AI's numbers do not reach the Sheet")
         self.assertNotIn("412", decision["blocked_reason"], "the reasoning is not checked, only the message")
         self.assertEqual((decision["message"], decision["coins"]), ("", []))
 

@@ -52,7 +52,7 @@ class CodeGsRunIdCheck(unittest.TestCase):
 
     def test_the_review_column_cases_ran(self):
         names = " ".join(r["name"] for r in self.results)
-        for needle in ("the row has 10 cells", "without a review field", "cut at 200 characters", "old 9-column Agent tab gets the Review header",
+        for needle in ("the row has 12 cells", "without a review field", "cut at 200 characters", "old 9-column Agent tab gets the Review header",
                        "duplicate run ID is still ignored on an old 9-column tab", "old 9-column rows and new 10-column rows are read alike"):
             self.assertIn(needle, names)
 
@@ -108,10 +108,10 @@ class WhereTheRunIdLands(unittest.TestCase):
 class TheReviewColumn(unittest.TestCase):
     """The optional last column of the Agent tab. The row-level behaviour is tested in the Node file; these pin the parts that Python can see."""
 
-    def test_the_agent_tab_has_ten_headers_and_review_is_the_last(self):
+    def test_the_agent_tab_has_twelve_headers_and_review_is_the_tenth(self):
         headers = header_list(CODE_GS, "HEADERS")
-        self.assertEqual(len(headers), 10)
-        self.assertEqual(headers[-1], "Review")
+        self.assertEqual(len(headers), 12)
+        self.assertEqual(headers[9:], ["Review", "Alert keys", "Delivery"])
         self.assertEqual(headers[:3], ["Time (UTC)", "Version", "Run ID"])   # the columns that history and the duplicate check read did not move
 
     def test_the_header_comment_of_code_gs_describes_the_review_column(self):

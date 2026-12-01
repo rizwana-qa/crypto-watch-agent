@@ -48,9 +48,9 @@ def final_json(**changes):
 
 
 READ_MARKETS = tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}),
-                                 ("get_market_summary", {"coin": "XRP"}))
+                                 ("get_market_summary", {"coin": "XRP"}), ("search_playbook", {"query": "alert rules"}))
 READ_MARKETS_AND_HISTORY = tool_call_message(("get_market_summary", {"coin": "BTC"}), ("get_market_summary", {"coin": "ETH"}),
-                                             ("get_market_summary", {"coin": "XRP"}), ("get_recent_decisions", {}))
+                                             ("get_market_summary", {"coin": "XRP"}), ("get_recent_decisions", {}), ("search_playbook", {"query": "alert rules"}))
 ALERT_BTC = dict(alert=True, coins=["BTC"], sources=["Alert rules"], message="BTC volatility rank is 99.3, above the alert rank.",
                  reasoning="BTC rank 99.3 is at or above 95.")
 
@@ -91,7 +91,7 @@ class MissedBreachIsFlagged(D02Case):
         self.assertEqual(decision["code_breaches"], ["BTC"])
         self.assertEqual(decision["check"], "mismatch: BTC at the alert rank, AI said no alert")
         self.assertFalse(decision["alert"])
-        self.assertEqual(decision["blocked_reason"], "")
+        self.assertEqual(decision["blocked_reason"], "reviewer: unresolved R7")
 
     def test_several_coins_are_all_named(self):
         markets = scenarios.btc_spike(scenarios.calm())
@@ -182,7 +182,7 @@ class NothingElseChanges(D02Case):
                 agent.deliver(item, "Agent loop")
                 sent.append(post.call_args.kwargs["json"])
         self.assertEqual(sent[0], sent[1])
-        self.assertEqual(set(sent[0]), {"action", "time", "version", "run_id", "alert", "coins", "message", "sources", "reasoning", "blocked_reason", "review"})
+        self.assertEqual(set(sent[0]), {"action", "time", "version", "run_id", "alert", "coins", "message", "sources", "reasoning", "blocked_reason", "review", "alert_keys"})
 
     def test_the_decision_is_still_json_serialisable_for_the_log_line(self):
         decision, _, _ = self.go([READ_MARKETS, text_message(final_json()), text_message(final_json())], markets=scenarios.btc_spike(scenarios.calm()))

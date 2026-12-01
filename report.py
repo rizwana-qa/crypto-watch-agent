@@ -22,6 +22,7 @@ import html
 import json
 import math
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -163,7 +164,41 @@ def fetch_decisions():
         body = agent.sheet_post({"action": "history", "limit": DECISION_ROWS, "detail": True})
     except agent.AgentError as error:
         return [], f"The decision history could not be read from the Sheet: {error}"
-    return body.get("decisions", []), ""
+    return [authorised_view(row) for row in body.get("decisions", [])], ""
+
+
+def current_run_note(decisions, now, daily_run_id=""):
+    """'' when the last saved decision belongs to this report's daily run (or, without a run ID, to today). Otherwise the sentence the brief
+    shows instead of that decision, so an earlier result never appears as the current one."""
+    if not decisions:
+        return ""
+    last = decisions[-1] if isinstance(decisions[-1], dict) else {}
+    current = str(last.get("run_id", "")) == daily_run_id if daily_run_id else str(last.get("time", ""))[:10] == now.strftime("%Y-%m-%d")
+    if current:
+        return ""
+    when = str(last.get("time", "an unknown time")).replace("T", " ")[:16]
+    return ("No decision row was saved by this run (it stopped before saving, or its alert was already recorded). "
+            f"The last saved decision, from {when} UTC, is not shown as current.")
+
+
+def unreconciled(decisions):
+    """The saved alerts whose delivery is not known (PENDING or UNCERTAIN), as short lines for the log."""
+    return [f"run {row.get('run_id')} at {row.get('time')}: {row.get('delivery')}" for row in decisions
+            if isinstance(row, dict) and row.get("delivery") in ("PENDING", "UNCERTAIN")]
+
+
+def authorised_view(row):
+    """A saved decision as the brief may show it. A row that was blocked, rejected or left unresolved (also one saved by an older version)
+    shows no AI text: the page, the e-mail body and the history table all read this view."""
+    if not isinstance(row, dict):
+        return row
+    review, blocked = str(row.get("review") or ""), str(row.get("blocked_reason") or "")
+    if not (blocked or review.startswith(("unresolved", "rejected", "blocked")) or re.search(r"failed: [^|]*R[123]\b", review)):
+        return row
+    reasoning = str(row.get("reasoning") or "")
+    if not reasoning.startswith(("ALERT_BLOCKED", "[Written by code]")):
+        reasoning = agent.NOT_CLEARED_TEXT
+    return dict(row, message="", reasoning=reasoning, blocked_reason=agent.safe_text(blocked) or "the review did not clear this decision")
 
 
 def demo_series():
@@ -295,6 +330,8 @@ def triggers(data):
 
 
 def latest_decision(data):
+    if data.get("current_run_note"):
+        return None
     return data["decisions"][-1] if data["decisions"] else None
 
 
@@ -949,7 +986,7 @@ def ai_section(data):
     decision = latest_decision(data)
     chips = '<span class="chip ai">WRITTEN BY AI</span>'
     if decision is None:
-        note = data.get("decisions_note") or "No decision has been saved to the Sheet yet."
+        note = data.get("current_run_note") or data.get("decisions_note") or "No decision has been saved to the Sheet yet."
         return (f'<section class="card aicard"><h2>AI analysis{chips}</h2><p class="sub">{esc(note)}</p></section>')
     blocked = str(decision.get("blocked_reason") or "")
     verdict = (f'<span class="chip check">PASSED THE CODE GUARDRAILS</span>' if not blocked
@@ -1454,7 +1491,7 @@ def _history_facts(data):
 def _ai_facts(data):
     decision = latest_decision(data)
     if decision is None:
-        return {"note": data.get("decisions_note") or "No decision has been saved to the Sheet yet."}
+        return {"note": data.get("current_run_note") or data.get("decisions_note") or "No decision has been saved to the Sheet yet."}
     blocked = str(decision.get("blocked_reason") or "")
     if decision.get("message"):
         message = decision["message"]
@@ -1619,12 +1656,21 @@ def build_email(data, budget=emailbody.EMAIL_BUDGET):
     return build_email_parts(data, budget)[0]
 
 
+def brief_key(data):
+    """The idempotency key of this brief: the daily run it reports (or this workflow run), and whether it holds that run's decision.
+    '' for a local run, which is never de-duplicated."""
+    run = os.environ.get("DAILY_RUN_ID", "").strip() or os.environ.get("GITHUB_RUN_ID", "").strip()
+    return f"{run}:{'nodecision' if data.get('current_run_note') else 'decided'}" if run else ""
+
+
 def send_email(data, page):
     subject = insights.subject_line(data["coins"])[:200]
+    key = brief_key(data)
     for budget in (emailbody.EMAIL_BUDGET, emailbody.COMPACT_BUDGET):
         body, dropped = build_email_parts(data, budget)
         try:
-            agent.sheet_post({"action": "report", "subject": subject, "summary_html": body, "html": page})
+            request = {"action": "report", "subject": subject, "summary_html": body, "html": page}
+            reply = agent.sheet_post(dict(request, report_key=key) if key else request)
         except agent.AgentError as error:
             text = str(error)
             if "INVALID_PAYLOAD" in text and budget == emailbody.EMAIL_BUDGET and len(body) > emailbody.COMPACT_BUDGET:
@@ -1634,6 +1680,15 @@ def send_email(data, page):
             hint = (" The deployed web app is the older version. Update apps_script/Code.gs from the repository and redeploy it (Manage deployments > pencil > New version)."
                     if ("INVALID_ACTION" in text or "INVALID_REQUEST" in text) else "")
             print(f"::warning::Report email not sent: {text}.{hint}", flush=True)
+            return False
+        if isinstance(reply, dict) and reply.get("duplicate") is True:
+            if reply.get("delivery") in ("PENDING", "UNCERTAIN"):
+                print(f"::warning::the brief for this run is recorded as {reply.get('delivery')}: check the inbox. It is not sent again.", flush=True)
+                return False
+            print("[report] this run's brief was already sent; nothing sent again", flush=True)
+            return True
+        if isinstance(reply, dict) and reply.get("delivery") == "UNCERTAIN":
+            print("::warning::the brief e-mail is not confirmed (UNCERTAIN): check the inbox. It is not sent again.", flush=True)
             return False
         print(f"[report] email body {len(body.encode('utf-8')) // 1024} KB, sections left out: {', '.join(dropped) or 'none'}", flush=True)
         print(f"[report] email sent: {subject}", flush=True)
@@ -1658,11 +1713,16 @@ def main(argv=None):
         decisions, note = demo_decisions()
     else:
         coins, cross = gather(now)
-        context = gather_context()
+        context = agent.without_coins(gather_context(), insights.unavailable(coins))   # nothing about a refused coin
         decisions, note = fetch_decisions()
     data = {"coins": coins, "cross": cross, "context": context, "decisions": decisions, "decisions_note": note, "demo": args.demo,
             "generated": now.strftime("%Y-%m-%d %H:%M"), "generated_long": now.strftime("%A %d %B %Y"),
             "events": insights.event_study(coins)}
+    daily_run = os.environ.get("DAILY_RUN_ID", "").strip()
+    if not args.demo:
+        data["current_run_note"] = current_run_note(decisions, now, daily_run)
+        for text in unreconciled(decisions):
+            print(f"::warning::alert delivery needs reconciliation: {text}", flush=True)
     page = build_html(data)
     with open(args.out, "w", encoding="utf-8") as handle:
         handle.write(page)

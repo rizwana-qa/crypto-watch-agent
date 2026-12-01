@@ -99,7 +99,7 @@ class NumberCheckIsBinding(ReviewerCase):
     def test_l6_the_code_check_still_binds_when_the_reviewer_reply_is_unusable(self):
         decision, _ = self.decide([tool_calls(), say(INVENTED_TWO), say(CLEAN), say("I think it is fine!")])
         self.assertNotIn("9.87", decision["message"])
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
+        self.assertEqual((decision["alert"], decision["review_status"]), (False, "unresolved: reviewer reply not usable"))
 
     def test_a_revision_that_still_holds_the_numbers_is_recorded_as_unresolved(self):
         decision, _ = self.decide([tool_calls(), say(INVENTED_TWO), say(INVENTED_TWO)])
@@ -118,7 +118,8 @@ class RevisionIsCheckedAgain(ReviewerCase):
     def test_l5_through_decide_the_status_reaches_the_decision(self):
         decision, _ = self.decide([tool_calls(), say(CLEAN), say(REJECT), say(INVENTED)])
         self.assertEqual(decision["review_status"], "unresolved: numbers not in the evidence: 61.3")
-        self.assertTrue(any('"status":"unresolved: numbers not in the evidence: 61.3"' in line for line in self.status_lines()))
+        self.assertTrue(any('"status":"unresolved: numbers not in the evidence"' in line for line in self.status_lines()))
+        self.assertFalse(any("61.3" in line for line in self.logs), "the AI's number is not logged")
 
     def test_a_clean_revision_is_recorded_as_revised(self):
         # review (rejects), revision, a second review of the revised alert (approves)
@@ -170,16 +171,16 @@ class RevisionFails(ReviewerCase):
 class ReviewerReplyUnusable(ReviewerCase):
     def test_l7_a_reply_that_is_not_json_is_unconfirmed_and_never_approved(self):
         decision, _ = self.decide([tool_calls(), say(CLEAN), say("I think it is fine!")])
-        self.assertTrue(decision["alert"])
-        self.assertEqual(decision["message"], "UNCONFIRMED: " + CLEAN["message"])   # the alert goes out, labelled by the code
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
-        self.assertTrue(any('"status":"unconfirmed: reviewer unavailable"' in line for line in self.status_lines()))
+        self.assertFalse(decision["alert"])
+        self.assertEqual(decision["message"], "")                                    # a reply that cannot be read blocks the alert
+        self.assertEqual(decision["review_status"], "unresolved: reviewer reply not usable")
+        self.assertTrue(any('"status":"unresolved: reviewer reply not usable"' in line for line in self.status_lines()))
         self.assertFalse(any("approved" in line for line in self.logs))   # it was not approved, it was not reviewed
 
     def test_l7_a_wrong_shape_and_a_failed_call_are_marked_as_well(self):
         decision, _ = self.decide([tool_calls(), say(CLEAN), say('{"approved": "maybe"}')])
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
-        decision, _ = self.decide([tool_calls(), say(CLEAN), agent.AgentError("Groq error 500")])
+        self.assertEqual((decision["alert"], decision["review_status"]), (False, "unresolved: reviewer reply not usable"))
+        decision, _ = self.decide([tool_calls(), say(CLEAN), agent.AIUnavailable("Groq error 500")])
         self.assertTrue(decision["alert"])
         self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
         self.assertEqual(decision["review"]["ai_reason"], "reviewer call failed")
@@ -205,14 +206,15 @@ class ApprovedPathIsUnchanged(ReviewerCase):
         decision, _ = self.decide([tool_calls(), say(CLEAN)], reviewer=False)
         # "check" and "code_breaches" are added by fix D-02 (the code's own breach check); they stay out of the Sheet payload.
         self.assertEqual(set(decision), {"alert", "coins", "message", "sources", "reasoning", "blocked_reason", "check", "code_breaches",
-                                         "review_status", "review"})
+                                         "review_status", "review", "alert_keys"})
         self.assertFalse(decision["review"]["ai_called"])
         self.assertEqual(len(decision["review"]["checks"]), 8)
         self.assertTrue(any(line.startswith("REVIEW code checks") for line in self.logs))
 
 
 class SheetPayloadIsUnchanged(ReviewerCase):
-    PAYLOAD_KEYS = {"action", "time", "version", "run_id", "alert", "coins", "message", "sources", "reasoning", "blocked_reason", "review"}
+    PAYLOAD_KEYS = {"action", "time", "version", "run_id", "alert", "coins", "message", "sources", "reasoning", "blocked_reason", "review",
+                    "alert_keys"}
 
     def posted(self, decision):
         with mock.patch.object(agent, "sheet_post", return_value={"row": 2, "emailed": False}) as post:
@@ -226,7 +228,7 @@ class SheetPayloadIsUnchanged(ReviewerCase):
             payload = self.posted(decision)
             self.assertEqual(set(payload), self.PAYLOAD_KEYS)
             self.assertNotIn("review_status", json.dumps(payload))   # the key name, the structured record and the checks stay out
-            self.assertNotIn("checks", json.dumps(payload))
+            self.assertNotIn('"checks"', json.dumps(payload))
             self.assertLessEqual(len(payload["review"]), 200)
 
     def test_the_payload_is_the_same_with_and_without_the_review_keys_except_for_the_review_text(self):

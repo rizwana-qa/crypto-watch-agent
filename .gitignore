@@ -14,3 +14,7 @@ venv/
 
 # Output of python export_data.py
 data_export/
+
+# Raw fault-injection traces hold text written by the scripted AI. Publish the *.redacted.json copies instead.
+evidence/fault_injection_run.json
+evidence/fault_injection_run_after_fix.json

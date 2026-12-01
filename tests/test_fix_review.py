@@ -202,7 +202,7 @@ class DraftedAlert(ReviewCase):
             'REVIEW {"status":"code-only: AI review off","failed":[],"ai_called":false}'])
 
     def test_an_alert_that_the_guardrails_block_still_shows_what_the_review_did(self):
-        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, sources=["Made up"])), say(APPROVE)])
+        decision, _, _ = self.go([EVERYTHING] + [say(dict(GOOD, sources=["Made up"]))] * 2 + [say(APPROVE)])
         self.assertFalse(decision["alert"])
         self.assertIn("source", decision["blocked_reason"])
         self.assertIn("R4", decision["review"]["failed"])
@@ -554,7 +554,8 @@ class CodeFindingsGoToTheRevision(ReviewCase):
         advice = dict(GOOD, reasoning="BTC volatility rank 99.3 is at or above 95; holders could consider adding to their positions.")
         decision, _, _ = self.go([EVERYTHING, say(invented), say(advice)])
         self.assertEqual(decision["review_status"], "unresolved: advice wording")
-        self.assertTrue(decision["alert"])   # the guardrail reads the message only (unchanged); the status and the Review column say what is open
+        self.assertFalse(decision["alert"])   # an open code finding blocks, in the reasoning too
+        self.assertEqual(decision["blocked_reason"], "reviewer: unresolved R2")
         advice_in_message = dict(GOOD, message="BTC fell 12.4%, a good time to buy.")
         decision, _, _ = self.go([EVERYTHING, say(advice_in_message), say(advice_in_message)])
         self.assertFalse(decision["alert"])
@@ -586,7 +587,8 @@ class CodeFindingsGoToTheRevision(ReviewCase):
         decision, _, _ = self.go([EVERYTHING, say(leaky), say(leaky)])
         self.assertEqual(decision["review_status"], "unresolved: unsafe text (R3)")
         self.assertIn("R3", decision["review"]["failed"])
-        self.assertTrue(decision["alert"])   # the reasoning is not emailed; the message is clean
+        self.assertFalse(decision["alert"])
+        self.assertEqual(decision["blocked_reason"], "reviewer: unresolved R3")
         self.assertEqual([line for line in self.logs if token in line], [])   # no check line, status or warning repeats it
         self.assertNotIn(token, json.dumps(decision["review"]))
         self.assertNotIn(token, agent.review_line(decision))
@@ -648,7 +650,7 @@ class RejectedAlert(ReviewCase):
         # the AI withdraws the alert after a rejection: nothing is blocked, and the missed breach is reported as such
         decision, _, _ = self.go([EVERYTHING, say(GOOD), say(reject("CAUSE_NOT_IN_DATA")), say(CALM)])
         self.assertFalse(decision["alert"])
-        self.assertEqual(decision["blocked_reason"], "")
+        self.assertEqual(decision["blocked_reason"], "reviewer: unresolved R7")
         self.assertEqual(decision["review_status"], "unresolved: missed breach")
 
 
@@ -673,25 +675,29 @@ class ReviewerUnavailable(ReviewCase):
         self.assertEqual(decision["message"], "UNCONFIRMED: " + GOOD["message"])
         self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
         self.assertEqual(decision["review"]["ai_reason"], "reviewer call failed")
-        self.assertEqual(self.logs.count("REVIEW AI review gave no usable answer (reviewer call failed: Groq error 429: rate limit)"), 1)
+        self.assertEqual(self.logs.count("REVIEW AI review gave no usable answer (reviewer call failed: Groq error 429 (provider code: not recognised; body withheld, 10 characters))"), 1)
         self.assertTrue(any(line.startswith("::warning::") and "UNCONFIRMED" in line for line in self.logs))
         self.assertFalse(any("approved" in line for line in self.review_lines()))
 
     def test_every_kind_of_unavailable_reviewer_gives_the_label(self):
-        bad = (agent.AgentError("Groq error 429: slow down"), agent.AgentError("Groq request failed: ConnectionError"), say(""),
+        bad = (agent.AIUnavailable("Groq error 429: slow down"), agent.AIUnavailable("Groq request failed: ConnectionError"), say(""),
                say("Looks good to me!"), say('{"approved": "maybe"}'), say('{"approved": true, "codes": ["WRONG_COIN"]}'),
                say('{"approved": false, "codes": "WRONG_COIN"}'), say("[]"))
         for reply in bad:
             with self.subTest(reply=str(reply)[:50]):
                 decision, _, _ = self.go([EVERYTHING, say(GOOD), reply])
-                self.assertTrue(decision["alert"])
-                self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
-                self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
+                if isinstance(reply, Exception):   # the service gave no reply: sent, labelled
+                    self.assertTrue(decision["alert"])
+                    self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
+                    self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
+                else:                              # a reply that cannot be read: blocked
+                    self.assertFalse(decision["alert"])
+                    self.assertEqual(decision["review_status"], "unresolved: reviewer reply not usable")
                 self.assertTrue(decision["review"]["ai_called"])
                 self.assertNotIn("approved", agent.review_line(decision).split("|")[0].replace("unconfirmed", ""))
 
     def test_the_log_lines_of_an_unconfirmed_alert(self):
-        self.go([EVERYTHING, say(GOOD), agent.AgentError("Groq error 429: slow down")])
+        self.go([EVERYTHING, say(GOOD), agent.AIUnavailable("Groq error 429: slow down")])
         self.assertEqual(self.review_lines(), [
             "REVIEW evidence completed by code: nothing missing",
             "REVIEW code checks: 8 of 8 passed (R1 R2 R3 R4 R5 R6 R7 R8)",
@@ -704,14 +710,14 @@ class ReviewerUnavailable(ReviewCase):
             'REVIEW {"status":"unconfirmed: reviewer unavailable","failed":[],"ai_called":true}'])
 
     def test_an_unconfirmed_alert_that_a_guardrail_blocks_is_not_labelled(self):
-        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, sources=["Made up"])), agent.AgentError("Groq error 500")])
+        decision, _, _ = self.go([EVERYTHING] + [say(dict(GOOD, sources=["Made up"]))] * 2 + [agent.AIUnavailable("Groq error 500")])
         self.assertFalse(decision["alert"])
         self.assertEqual(decision["message"], "")
 
     def test_the_exit_code_stays_zero_and_the_sheet_gets_the_status(self):
         posted = []
         with mock.patch.object(agent, "TOOLS", scenarios.fake_tools(scenarios.btc_spike(scenarios.calm()), [])), \
-                mock.patch.object(agent, "call_llm", Script([EVERYTHING, say(GOOD), agent.AgentError("Groq error 429: slow down")])), \
+                mock.patch.object(agent, "call_llm", Script([EVERYTHING, say(GOOD), agent.AIUnavailable("Groq error 429: slow down")])), \
                 mock.patch.object(agent, "sheet_post", side_effect=lambda payload: posted.append(payload) or {"row": 2, "emailed": True}), \
                 mock.patch.object(agent, "publish_market_data"):
             code = agent.run_live("agent", True, False)
@@ -769,7 +775,7 @@ class LabelFitsTheLimit(ReviewCase):
         long_sentence = "BTC volatility rank is 99.3 " + "deep " * words + "today."
         self.assertLessEqual(len(long_sentence), agent.MAX_MESSAGE_CHARS)
         self.assertIsNone(agent.label_unconfirmed(long_sentence)[0])   # not even the first sentence fits: no label text at all
-        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=long_sentence)), agent.AgentError("Groq error 429")])
+        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=long_sentence)), agent.AIUnavailable("Groq error 429")])
         self.assertFalse(decision["alert"])
         self.assertEqual(decision["blocked_reason"], "reviewer unavailable: the message is too long to carry the UNCONFIRMED label")
         self.assertEqual(decision["message"], "")
@@ -777,7 +783,7 @@ class LabelFitsTheLimit(ReviewCase):
     def test_through_decide_a_long_alert_is_labelled_within_the_limit_and_the_warning_says_what_was_dropped(self):
         room = agent.MAX_MESSAGE_CHARS - len(agent.UNCONFIRMED_LABEL)
         message = self.message_between(room + 1, agent.MAX_MESSAGE_CHARS)
-        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=message)), say("not json")])
+        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=message)), agent.AIUnavailable("down")])
         self.assertTrue(decision["alert"])
         self.assertEqual(decision["message"], "UNCONFIRMED: " + self.FIRST)
         self.assertLessEqual(len(decision["message"]), agent.MAX_MESSAGE_CHARS)
@@ -789,7 +795,7 @@ class LabelFitsTheLimit(ReviewCase):
         base = "BTC 30-day daily volatility is 4.8%, rank 99.3. "
         message = base + ("BTC stayed orderly. " * 20)[:agent.MAX_MESSAGE_CHARS - len(base)].rstrip()
         message = message[:message.rindex(".") + 1]
-        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=message)), say("")])
+        decision, _, _ = self.go([EVERYTHING, say(dict(GOOD, message=message)), agent.AIUnavailable("down")])
         self.assertTrue(decision["alert"])
         self.assertLessEqual(len(decision["message"]), agent.MAX_MESSAGE_CHARS)
         self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
@@ -902,12 +908,12 @@ class SheetPayload(ReviewCase):
     def test_the_review_text_reaches_sheet_post(self):
         decision, _, _ = self.go([EVERYTHING, say(GOOD), say(APPROVE)])
         self.assertEqual(self.posted(decision)["review"], "approved")
-        decision, _, _ = self.go([EVERYTHING, say(GOOD), agent.AgentError("Groq error 429")])
+        decision, _, _ = self.go([EVERYTHING, say(GOOD), agent.AIUnavailable("Groq error 429")])
         self.assertEqual(self.posted(decision)["review"], "unconfirmed: reviewer unavailable")
         decision, _, _ = self.go([EVERYTHING, say(GOOD), say(reject("WRONG_COIN")), say("sorry")])
         self.assertEqual(self.posted(decision)["review"], "rejected: WRONG_COIN")
         decision, _, _ = self.go([EVERYTHING, say(CALM), say(CALM)])
-        self.assertEqual(self.posted(decision)["review"], "unresolved: missed breach | revised once | failed: R7")
+        self.assertEqual(self.posted(decision)["review"], "unresolved | revised once | failed: R7")
 
     def test_the_text_is_short_and_has_no_structure(self):
         decision = {"alert": False, "coins": [], "message": "", "sources": [], "reasoning": "", "blocked_reason": "",
@@ -963,6 +969,7 @@ class LogLines(ReviewCase):
             f"REVIEW AI review: called again for the revised alert (an alert is drafted, so there is a claim to confirm; model {agent.MODEL})",
             f"REVIEW AI review request: about N tokens (an estimate: characters / 4; cap {agent.REVIEW_REQUEST_CAP})",
             "REVIEW AI verdict: rejected (UNSUPPORTED_CLAIM)",
+            "::warning::an alert was not sent: reviewer: UNSUPPORTED_CLAIM",
             "GUARDRAIL blocked the alert: reviewer: UNSUPPORTED_CLAIM",
             'REVIEW {"status":"rejected: UNSUPPORTED_CLAIM","failed":[],"ai_called":true,"tokens":1400}'])
 
@@ -1055,16 +1062,16 @@ class RequestCap(ReviewCase):
         with mock.patch.object(agent, "REVIEW_REQUEST_CAP", cap):
             decision, _, script = self.go([EVERYTHING, say(GOOD)])
         self.assertEqual(script.kinds(), ["answer", "answer"])   # no review call
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
-        self.assertEqual(decision["message"], "UNCONFIRMED: " + GOOD["message"])
+        self.assertEqual(decision["review_status"], "unresolved: review request too large")
+        self.assertEqual((decision["alert"], decision["message"]), (False, ""))
         self.assertFalse(decision["review"]["ai_called"])
         self.assertEqual(decision["review"]["ai_reason"], "reviewer request too large")
         lines = self.review_lines()
         self.assertTrue(any(line.startswith("REVIEW AI review: not called: even trimmed, the request is about ") and line.endswith(f"the cap is {cap}")
                             for line in lines))
         self.assertFalse(any("AI review: called" in line for line in lines))   # it never says that a review was made
-        self.assertTrue(any(line.startswith("::warning::") and "reviewer request too large" in line for line in lines))
-        self.assertEqual(lines[-1], 'REVIEW {"status":"unconfirmed: reviewer unavailable","failed":[],"ai_called":false}')
+        self.assertTrue(any(line.startswith("::warning::") and "review request too large" in line for line in lines))
+        self.assertEqual(lines[-1], 'REVIEW {"status":"unresolved: review request too large","failed":[],"ai_called":false}')
 
 
 # ---- 14. a reply that the small token cap cut off is never an approval -------------------------------------------------------------------------
@@ -1072,16 +1079,17 @@ class CutOffReply(ReviewCase):
     def test_a_cut_off_reply_is_not_usable_even_when_what_arrived_looks_like_an_approval(self):
         cut = {"role": "assistant", "content": json.dumps(APPROVE), "finish_reason": "length"}
         decision, _, _ = self.go([EVERYTHING, say(GOOD), cut])
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
+        self.assertEqual(decision["review_status"], "unresolved: reviewer reply not usable")
         self.assertEqual(decision["review"]["ai_reason"], "reviewer reply not usable")
-        self.assertTrue(decision["message"].startswith("UNCONFIRMED: "))
+        self.assertEqual((decision["alert"], decision["message"]), (False, ""))
         self.assertIn(f"REVIEW AI review gave no usable answer (reviewer reply not usable: the reply was cut off at the {agent.REVIEW_MAX_TOKENS} "
                       "token cap)", self.logs)
         self.assertNotIn("REVIEW AI verdict: approved", self.logs)
 
     def test_a_reasoning_model_that_used_the_whole_cap_thinking_gives_an_empty_cut_off_reply(self):
         decision, _, _ = self.go([EVERYTHING, say(GOOD), {"role": "assistant", "content": "", "finish_reason": "length"}])
-        self.assertEqual(decision["review_status"], "unconfirmed: reviewer unavailable")
+        self.assertEqual(decision["review_status"], "unresolved: reviewer reply not usable")
+        self.assertFalse(decision["alert"])
         self.assertEqual(decision["review"]["ai_reason"], "reviewer reply not usable")
 
     def test_call_llm_tells_the_caller_only_when_the_reply_was_cut_off(self):
@@ -1143,7 +1151,7 @@ class EvidenceCompletion(ReviewCase):
         self.logs.clear()
         tools, _ = self.tools()
         with mock.patch.object(agent, "TOOLS", tools), mock.patch.object(agent, "call_llm", Script([SKIPS_CONTEXT, say(GOOD), say(APPROVE)])), \
-                mock.patch.object(agent, "sheet_post", side_effect=lambda payload: posted.append(payload) or {"row": 2, "emailed": False, "added": 1}):
+                mock.patch.object(agent, "sheet_post", side_effect=lambda payload: posted.append(payload) or {"row": 2, "emailed": True, "added": len(payload.get("rows", []))}):
             self.assertEqual(agent.run_live("agent", True, False), 0)
         tabs = [payload.get("tab") for payload in posted if payload["action"] == "append"]
         self.assertEqual(tabs, ["market_data", "cross_asset", "context_data"])   # the AI never called the context tool, the rows are there anyway
@@ -1248,7 +1256,7 @@ class EvidenceCompletion(ReviewCase):
 
     def test_the_planner_gets_the_same_completion(self):
         plan = {"steps": [{"tool": "get_market_summary", "args": {"coin": c}, "reason": "data"} for c in ("BTC", "ETH", "XRP")]
-                + [{"tool": "search_playbook", "args": {"query": "alert rules"}, "reason": "rules"}]}
+                + [{"tool": "search_playbook", "args": {"query": "volatility alert rules"}, "reason": "rules"}]}
         tools, counts = self.tools()
         decision, _, _ = self.go([say(plan), say(GOOD), say(APPROVE)], tools=tools, mode="planner")
         self.assertIn("REVIEW evidence completed by code: get_cross_asset_summary, get_market_context, get_alert_history_stats, get_recent_decisions",
