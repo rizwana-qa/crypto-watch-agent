@@ -620,7 +620,7 @@ Market data, then deterministic validation, then AI analysis, then reviewer and 
 
 ### Offline tests: 1,036 Python tests, no AI and no network
 
-A scripted AI gives the same answers every time, so these are exact. `python tests/<file> -v` runs each one, and the `Tests` workflow runs these files and the fix tests below on every push that changes code, the web app script or the playbook. The results recorded here are local: when they were recorded, these changes had not run in that workflow.
+A scripted AI gives the same answers every time, so these are exact. `python tests/<file> -v` runs each one, and the `Tests` workflow runs these files and the fix tests below on every push that changes code, the web app script or the playbook. The test counts here come from a local run. The workflow's offline steps also passed in GitHub Actions for one commit, see [GitHub Actions run](#github-actions-run).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -890,7 +890,7 @@ The loop is testable offline because the model sits behind one function, every t
 - Run the real-model scenarios on the current code, one version at a time, and record the block and `UNCONFIRMED` rates.
 - Adversarial prompt and playbook tests against a real model.
 - Deploy `Code.gs` to a separate test spreadsheet and repeat the signing, schema and delivery cases there.
-- Run the suite in CI on Linux with Python 3.12, and lint the workflow YAML.
+- Record the test and skip counts of CI runs, lint the workflow YAML, and verify `daily.yml` and `report.yml` on a test setup.
 - Direct tests for Sheet formula escaping and the replay timing race.
 - Fuzz the candle, verdict and decision parsers; kill-and-restart tests around delivery.
 
@@ -906,7 +906,22 @@ python rag.py --check                               # playbook retrieval and ref
 
 The latest results, with their date, are in the first row of [Verification status](#verification-status). Evidence in the repository: the two redacted fault-injection traces in `evidence/` (records of earlier runs, not of the final code). Unredacted traces stay out of git.
 
-**Not verified for this code:** CI, Linux, a clean Python 3.12 test run, parser validation of the workflow YAML files, a real model, live Google Sheets integration, real e-mail and production deployment.
+### GitHub Actions run
+
+The `Tests` workflow ([run 46644216035](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/46644216035), 2026-12-01) passed for commit `f4a641f5bd9ec487d928c6692e83dc3ce7c152b1`.
+
+| Item | Result |
+|---|---|
+| Environment | Ubuntu 24.04, Python 3.12 |
+| Dependency installation | Passed |
+| Node presence check | Passed |
+| Offline test steps | All 15 passed, including fault injection and delivery authorisation D1 to D7 |
+| Real-AI scenario step | Skipped: it runs only when started by hand |
+| Test and skip counts | Not obtained: the workflow logs were not read |
+
+This run used a scripted AI and mocked or local stand-ins for the external services. It is not a live integration test, and it applies to that commit only. A commit that changes only documentation does not start this workflow.
+
+**Not verified for this code:** `daily.yml` and `report.yml` on this branch, a real model, live Google Sheets integration, real e-mail and production deployment. Passing offline tests does not show that the project is ready for production.
 
 ## Verification status
 
@@ -914,7 +929,10 @@ What has been proved, and how. Dates are 2026-11-21 unless stated.
 
 | What | Status | Evidence |
 |---|---|---|
-| Offline tests of the current code | Local run on Windows with Python 3.14. Python: 1,036 tests run, 0 failed, 0 skipped, 1 not run (Windows busy-port limitation, `test_a_busy_port_...`). Apps Script mock tests (Node): 63/63 passed. Not verified: CI, Linux, a Python 3.12 test run, parser validation of the workflow YAML files, live Google Sheets integration and production deployment | 2026-12-01 |
+| Offline tests of the current code, local | Windows, Python 3.14. Python: 1,036 tests run, 0 failed, 0 skipped, 1 not run (Windows busy-port limitation, `test_a_busy_port_...`). Apps Script mock tests (Node): 63/63 passed | 2026-12-01 |
+| Offline tests in CI, commit `f4a641f` | Verified: the `Tests` workflow (`tests.yml`) ran successfully on Ubuntu 24.04 with Python 3.12. Dependency installation, the Node check and all 15 offline test steps passed, including fault injection and D1 to D7. The real-AI scenario step was skipped (manual runs only). No test counts were obtained | [run 46644216035](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/46644216035), 2026-12-01 |
+| `daily.yml` and `report.yml` | NOT VERIFIED on this branch | |
+| Real model, live Google Sheets, real e-mail and production deployment | NOT VERIFIED for the current code | |
 | Delivery authorisation D1 to D7, live | NOT VERIFIED: no real AI, e-mail, Google Sheet or deployed web app was used | |
 | Review stage (eight code checks, evidence completion, request cap, `UNCONFIRMED`, one revision) | Verified offline with a scripted AI: 108 tests in this file, among them an unavailable reviewer, a reply cut off at the cap and a reviewer that approves everything. Not yet run with the real AI | `tests/test_fix_review.py` |
 | Each free source on live data | Verified, all five context sources answered for all three coins | [44842220066](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44842220066), depth fix [44842558674](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44842558674) |
@@ -1101,7 +1119,7 @@ Live run on 2026-11-20 (Actions > Daily crypto watch, version Agent loop). The a
 
 ## Run it from a fresh clone
 
-1. **Python.** 3.12 or newer (the workflows use 3.12; the offline tests were run on 3.13). `git clone <this repo>`, `cd` into it, `pip install -r requirements.txt` (only `requests`).
+1. **Python.** 3.12 or newer (the workflows use 3.12; the offline tests of the current code passed in CI on 3.12 for commit `f4a641f` and locally on 3.14). `git clone <this repo>`, `cd` into it, `pip install -r requirements.txt` (only `requests`).
 2. **Google Sheet and Apps Script.**
    1. Create a Google Sheet. Copy its id (the part of the URL between `/d/` and `/edit`).
    2. In the Sheet: Extensions > Apps Script. Paste `apps_script/Code.gs`.
