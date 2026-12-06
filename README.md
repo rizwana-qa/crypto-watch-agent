@@ -6,7 +6,35 @@ Densight Labs AI Masterclass, Assignments 2 and 3: Build a Crypto Watch Agent.
 
 A daily market-intelligence agent for BTC/USD, ETH/USD and XRP/USD. It reads the latest completed daily candle from Kraken, ranks every measure against the coin's own history, adds market context from five more free sources, and decides whether anything deserves an alert. The AI recommends. Code validates the data, calculates every number, and has the last word.
 
-Contents: [Question and coverage](#question-and-coverage) | [Data sources](#data-sources-at-a-glance) | [AI agentic analysis loop](#ai-agentic-analysis-loop) | [How it works](#how-it-works) | [Data fetched and saved](#data-fetched-and-saved) | [Data validation](#data-validation) | [Fetch-data scenarios](#fetch-data-scenarios-and-traceability) | [Alert rule and thresholds](#alert-rule-and-thresholds) | [Guardrails](#guardrails) | [Testing](#testing) | [Test coverage matrix](#test-coverage-matrix) | [Testability](#testability-and-feasibility-of-the-agentic-loop) | [Test execution and evidence](#test-execution-and-evidence) | [Verification status](#verification-status) | [Token budget](#token-budget-for-scenario-runs) | [Results and conclusion](#results-and-conclusion) | [Data direction and operating advice](#data-direction-and-operating-advice) | [Executive brief](#executive-intelligence-brief) | [Ask page](#ask-page-rag-over-the-playbook) | [Run it](#run-it-from-a-fresh-clone) | [Files](#files) | [Evidence still to attach](#evidence-still-to-attach-before-submission)
+Contents: [At a glance](#at-a-glance) | [Author and how this was built](#author-and-how-this-was-built) | [Question and coverage](#question-and-coverage) | [Data sources](#data-sources-at-a-glance) | [AI agentic analysis loop](#ai-agentic-analysis-loop) | [How it works](#how-it-works) | [Data fetched and saved](#data-fetched-and-saved) | [Data validation](#data-validation) | [Fetch-data scenarios](#fetch-data-scenarios-and-traceability) | [Alert rule and thresholds](#alert-rule-and-thresholds) | [Guardrails](#guardrails) | [Testing](#testing) | [Test coverage matrix](#test-coverage-matrix) | [Testability](#testability-and-feasibility-of-the-agentic-loop) | [Test execution and evidence](#test-execution-and-evidence) | [Verification status](#verification-status) | [Token budget](#token-budget-for-scenario-runs) | [Results and conclusion](#results-and-conclusion) | [Data direction and operating advice](#data-direction-and-operating-advice) | [Executive brief](#executive-intelligence-brief) | [Ask page](#ask-page-rag-over-the-playbook) | [Run it](#run-it-from-a-fresh-clone) | [Files](#files) | [Open items](#open-items)
+
+## At a glance
+
+Each day the agent reads the latest completed daily candle for BTC/USD, ETH/USD and XRP/USD from Kraken, adds context from five more free public sources (Kraken order book and futures, Deribit DVOL, CoinGecko Demo, alternative.me Fear and Greed), ranks every measure against the coin's own history, and decides whether anything deserves an alert. The model is `openai/gpt-oss-120b` on Groq; it recommends, while code validates the data, calculates every number and has the last word, and the offline test suite (1,037 Python tests and 63 Node tests, run on 2026-12-07) passes.
+
+| Status | What | Evidence |
+|---|---|---|
+| Verified offline | 1,037 Python tests and 63 Node tests (Apps Script mock) pass, with a scripted AI and no network. The `Tests` workflow passed all 15 offline steps in CI for commit `f4a641f`, including fault injection and delivery authorisation D1 to D7 | [Verification status](#verification-status), [run 46644216035](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/46644216035) |
+| Verified on live data | The five context sources answered for all three coins. The Kraken export and the data validation ran on live data (49 checks, 48 PASS, 1 WARN, 0 FAIL). A full agent run with six tools saved its Sheet rows, and the executive report email was sent (all 2026-11-21). One scheduled run fired, 8 h 14 min after its slot, and succeeded | [44842220066](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44842220066), [44852768752](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44852768752), [44885068321](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44885068321), [44885157333](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44885157333), [44909285046](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44909285046) |
+| NOT VERIFIED | `daily.yml` and `report.yml` on the current code. A real model, live Google Sheets, real e-mail and production deployment for the current code. Delivery authorisation D1 to D7 with live services. The current review stage with the real AI. The email in Gmail, Outlook or a phone app. `Code.gs` on the real Apps Script runtime (tested against a mock only) | [Verification status](#verification-status), [Open items](#open-items) |
+
+Results of the real AI on fake scenario data (scenarios 1 to 7 on four tools, 9 and 17 to 20 on six tools) are in Verification status, with their caveats.
+
+## Author and how this was built
+
+Created by Rizwana Zahoor, Principal Software Quality Engineer, and built with Claude as the coding assistant. The prompts that mattered and what the AI got wrong are in [AI_LOG.md](AI_LOG.md).
+
+Claude is the git author of 54 of the 59 non-merge commits on `main` at `f830f6f` (67 of 82 counting merge commits). The other five are under my name: four carry a Claude co-author line, and one is the initial commit.
+
+What I decided:
+
+- I wrote the monitoring question and chose BTC, ETH and XRP.
+- Free data sources only, with no paid key. The free CoinGecko Demo key is the only key allowed.
+- On 21 November I decided that the reviewer step always runs (the code checks run every time, the AI review when an alert is drafted).
+- Alerts must come from true data only.
+- I asked for "Created by Rizwana Zahoor" on the report and the Ask page.
+- I previewed and approved designs before implementation.
+- [CONFIRM] I merged the pull requests: the ten pull-request merge commits (#1 to #6 and #8 to #11) are under my account. Add what I reviewed in them, or remove this line.
 
 ## Question and coverage
 
@@ -618,9 +646,9 @@ Market data, then deterministic validation, then AI analysis, then reviewer and 
 
 ## Testing
 
-### Offline tests: 1,036 Python tests, no AI and no network
+### Offline tests: 1,037 Python tests, no AI and no network
 
-A scripted AI gives the same answers every time, so these are exact. `python tests/<file> -v` runs each one, and the `Tests` workflow runs these files and the fix tests below on every push that changes code, the web app script or the playbook. The test counts here come from a local run. The workflow's offline steps also passed in GitHub Actions for one commit, see [GitHub Actions run](#github-actions-run).
+A scripted AI gives the same answers every time, so these are exact. `python tests/<file> -v` runs each one, and the `Tests` workflow runs these files and the fix tests below on every push that changes code, the web app script or the playbook. The file counts below add up to 1,037, the number a full run executes on Linux. On Windows 1,036 run, because one busy-port test cannot run there. The workflow's offline steps also passed in GitHub Actions for one commit, see [GitHub Actions run](#github-actions-run).
 
 | File | Tests | What it proves |
 |---|---|---|
@@ -925,11 +953,11 @@ This run used a scripted AI and mocked or local stand-ins for the external servi
 
 ## Verification status
 
-What has been proved, and how. Dates are 2026-11-21 unless stated.
+What has been proved, and how. Dates are 2026-11-21 unless the row gives another date.
 
 | What | Status | Evidence |
 |---|---|---|
-| Offline tests of the current code, local | Windows, Python 3.14. Python: 1,036 tests run, 0 failed, 0 skipped, 1 not run (Windows busy-port limitation, `test_a_busy_port_...`). Apps Script mock tests (Node): 63/63 passed | 2026-12-01 |
+| Offline tests of the current code, local | Linux, Python 3.13, Node 22, on `main` at `f830f6f`. Python: 1,037 tests run, 0 failed, 0 skipped. Apps Script mock tests (Node): 63/63 passed. Earlier run on Windows, Python 3.14: 1,036 tests run, 0 failed, 0 skipped, 1 not run (Windows busy-port limitation, `test_a_busy_port_...`), Node 63/63 | Linux run 2026-12-07, Windows run 2026-12-01 |
 | Offline tests in CI, commit `f4a641f` | Verified: the `Tests` workflow (`tests.yml`) ran successfully on Ubuntu 24.04 with Python 3.12. Dependency installation, the Node check and all 15 offline test steps passed, including fault injection and D1 to D7. The real-AI scenario step was skipped (manual runs only). No test counts were obtained | [run 46644216035](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/46644216035), 2026-12-01 |
 | `daily.yml` and `report.yml` | NOT VERIFIED on this branch | |
 | Real model, live Google Sheets, real e-mail and production deployment | NOT VERIFIED for the current code | |
@@ -950,8 +978,8 @@ What has been proved, and how. Dates are 2026-11-21 unless stated.
 | Executive brief on live data, earlier layout | Verified: the workflow ran and sent the email | `Executive report` workflow |
 | New interactive brief, top 3 headlines, outlook, impactful subject | Verified offline and in real Chrome (desktop and 390 px). Also run end to end through `report.main` on the real exported Kraken candles (no network): the ranks, headlines, event-study figures and the subject match the 20 November numbers. With Kraken unreachable it builds a plain "data unavailable" page and subject instead of failing. Not yet on a live run: that happens at the first daily run after the pull request is merged | Tests, screenshots |
 | Ask page | Verified offline: 55 tests, 73 reason-code tests, 8 deliberate breaks of the guardrails and the server all caught, and a real Chrome run of the earlier page (ask, cite, decline, copy, phone width). The new "Why:" line was tested in Node and seen in desktop Chrome (the demo film is recorded from the real report page), not yet at phone width or with a screen reader. Not yet run with the real AI | Tests |
-| Planner, with the real AI | 6 of 7 on scenarios 1 to 7. The fix was not re-run | [44740770242](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44740770242) |
-| Reviewer versions, with the real AI | No result for the current review stage. The one earlier run, of the old reviewer, was cancelled by the rate limit | [44741524858](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44741524858) |
+| Planner, with the real AI | 6 of 7 on scenarios 1 to 7, 2026-11-20. The fix was not re-run | [44740770242](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44740770242) |
+| Reviewer versions, with the real AI | No result for the current review stage. The one earlier run, of the old reviewer, was cancelled by the rate limit on 2026-11-20 | [44741524858](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44741524858) |
 
 ## Token budget for scenario runs
 
@@ -1168,23 +1196,24 @@ Live run on 2026-11-20 (Actions > Daily crypto watch, version Agent loop). The a
 
 Parts of the Kraken fetch and the 30-day calculations are adapted from my Assignment 1 repository (`src/fetch_data.py`, `src/analysis.py`). That repository was not changed.
 
-## Evidence still to attach before submission
+## Open items
 
-Things only the author can supply, or that wait on a run. Everything else in this README is already backed by a run or a test.
+Work that is still open. The runs and results behind each item are in [Verification status](#verification-status).
 
-- [ ] Screenshots of the red and the green run from "Red, then green", with the log open (a run with an empty log means nothing ran).
-- [ ] A screenshot of a Sheet row with its sources, and of the email.
-- [ ] The hand check in Google Sheets: download the 31 BTC closes, recalculate the volatility with `=STDEV.S(...)` on the 30 daily returns, and compare with the agent's number (2.3465 for 2026-11-20).
-- [ ] Optional: run `python calibrate.py` on your own computer and compare its table with the backtest above.
-- [ ] The first daily run with all six tools on live data: add its link and result to the Verification status row, and check that the `market_data`, `cross_asset` and `context_data` tabs received rows.
-- [ ] Real-AI runs of Agent loop + reviewer, Planner and Planner + reviewer (scenarios 2, 5, 14, 15, one version a day, see Token budget): add each run link to the Verification status and Results tables.
-- [ ] The full `--measure` table, or one line saying it was not run on the free tier.
-- [ ] Confirm or rewrite the conclusion in your own words after the day 2 to 4 scenario batches.
-- [ ] Deploy the current `apps_script/Code.gs` as a new version. The duplicate check by run ID was reported deployed, but I could not see that. The `Review`, `Alert keys` and `Delivery` columns, the alert-key duplicate check, the once-only brief and signed requests need a new deployment too (follow the order under [Signed requests](#signed-requests-required-by-the-current-codegs)); until then the agent gets no delivery state and an alert without `emailed: true` ends the run as unconfirmed. Its logic is tested against a mock only; the real Apps Script runtime has not run it.
-- [ ] Repair the `cross_asset` tab (A1 `Time (UTC)`, B1 `Run ID`, rows 2 to 4: run ID to column B and `2026-11-21T08:29:48Z` in column A). See Google Sheet check.
-- [ ] Look at the next scheduled run (the 2026-11-22 05:17 UTC slot) and decide whether to move the slot earlier (see Best time to run).
-- [ ] Optional: set `REVIEWER_MODEL` and test once that the second model has its own daily budget.
-- [ ] After the Groq daily cap resets, run the real-AI scenarios again, since the new number check, the Ask answer check and the second advice layer have only been tested with a scripted AI. If an honest alert is ever blocked with "advice language in the message", the log shows the message; send it and the pattern can be narrowed.
-- [ ] Open the log of run 44845055590 and confirm which scenarios passed before relying on the "5 of 5" line (its scenario step failed).
-- [ ] Optional: add the Plotly integrity hash (the command is in the audit decisions table) once you can reach the CDN, and open the report to confirm the charts still draw.
-- [ ] The repository link in the submission.
+- Live checks of the current code are marked NOT VERIFIED in Verification status: `daily.yml` and `report.yml`, a real model, live Google Sheets, real e-mail, production deployment, and delivery authorisation D1 to D7 with live services.
+- Repeat alerts with a mixed set of coins (scenario 14). `apply_guardrails` blocks a repeat alert only when every drafted coin was alerted recently (`recently_alerted_coins`). An alert that mixes an already-alerted coin with a new one is left to the AI. In [run 45000272138](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/45000272138) ("BTC alerted yesterday, XRP breaches now") the check expected an alert on XRP only, and the agent alerted on BTC and XRP and the AI review approved it. The playbook's Repeat alerts rule covers this case. The code does not yet enforce it, and no fix has been made.
+- Six workflow runs from 2026-11-22 (two `Daily crypto watch` runs and four `Tests` runs, all started by hand on commit `fca964f`) are not yet entered in Verification status or Results: [44965349520](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44965349520), [44999564044](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44999564044), [44999785365](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44999785365), [45000075879](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/45000075879), [45000272138](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/45000272138) (failed) and [45000668975](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/45000668975). Each log needs reading before a status is entered.
+- Real-AI runs of Agent loop + reviewer, Planner and Planner + reviewer: the plan is scenarios 2, 5, 14 and 15, one version a day (see Token budget). Each result needs its run link in Verification status and Results.
+- The `context_data` tab had no row after the hand-started run of 2026-11-21 ([44885068321](https://github.com/rizwana-qa/crypto-watch-agent/actions/runs/44885068321)), because the AI did not call the context tool. Whether it receives rows on a run of the current code is not recorded here.
+- Screenshots of the red and the green run from "Red, then green" (with the log open, since a run with an empty log means nothing ran), of a Sheet row with its sources, and of the email are not attached.
+- The volatility hand check in Google Sheets is not done: download the 31 BTC closes, recalculate the volatility with `=STDEV.S(...)` on the 30 daily returns, and compare with the agent's number (2.3465 for 2026-11-20). The Python recomputation is in [Hand check](#hand-check).
+- Optional: run `python calibrate.py` locally and compare its table with the backtest above.
+- The `--measure` table is not in this README: `python agent.py --measure` needs the paid tier.
+- The conclusion in Results and conclusion rests on the runs so far. It needs a new look after the day 2 to 4 scenario batches.
+- Deploy the current `apps_script/Code.gs` as a new version. The duplicate check by run ID was reported deployed, but I could not see that. The `Review`, `Alert keys` and `Delivery` columns, the alert-key duplicate check, the once-only brief and signed requests need a new deployment too (follow the order under [Signed requests](#signed-requests-required-by-the-current-codegs)); until then the agent gets no delivery state and an alert without `emailed: true` ends the run as unconfirmed. Its logic is tested against a mock only; the real Apps Script runtime has not run it.
+- Repair the `cross_asset` tab (A1 `Time (UTC)`, B1 `Run ID`, rows 2 to 4: run ID to column B and `2026-11-21T08:29:48Z` in column A). See Google Sheet check.
+- Decide whether to move the daily slot earlier (see Best time to run). The 2026-11-21 slot ran 8 h 14 min late; later slots are not recorded here.
+- Optional: set `REVIEWER_MODEL` and test once that the second model has its own daily budget.
+- Run the real-AI scenarios again on the current code, since the new number check, the Ask answer check and the second advice layer have only been tested with a scripted AI. If an honest alert is ever blocked with "advice language in the message", the log shows the message and the pattern can be narrowed.
+- The log of run 44845055590 has not been checked. Its scenario step failed, so the "5 of 5" line is not confirmed.
+- Optional: add the Plotly integrity hash (the command is in the audit decisions table) once the CDN can be reached, and open the report to confirm the charts still draw.
