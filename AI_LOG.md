@@ -2,7 +2,7 @@
 
 The prompts that mattered most, and what the AI got wrong or I changed by hand.
 
-This log records real events from the build sessions. Read it once and change anything that is not how it happened.
+This log records events from the build sessions.
 
 ## 1. Plan the shortest route
 
